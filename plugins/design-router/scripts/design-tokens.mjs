@@ -16,7 +16,6 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -53,19 +52,23 @@ const GROUPS = {
   motion: ["--dur-fast", "--dur-base", "--ease-out"],
 };
 
-/** 桶契约目录：环境变量优先，其次运行时技能副本，最后仓库内相对路径（开发态） */
+/**
+ * 桶契约目录。**2026-12-03 与 pi 分家后**只在两处找，顺序 = 显式覆盖 → 本仓自有副本：
+ *   1. `DESIGN_ASSETS_DIR`（显式覆盖；要复用外部 token 桶只能走这条，不再靠路径猜测存活）
+ *   2. 本仓 `skills/design-references/assets`（唯一真源；分家前它是兜底项，外部猜测反排在它前面）
+ * 删掉的两条历史候选（`~/.agents/skills/…`、`~/.pi/agent/skills/…`）自 pi 侧把技能改名 design-mode 起
+ * 就是永久 MISS；留着只会让人误以为"技能从外部安装"。
+ */
 export function findAssetsDir() {
   const candidates = [
     process.env.DESIGN_ASSETS_DIR,
-    join(homedir(), ".agents/skills/design-references/assets"),
     join(HERE, "../../../skills/design-references/assets"),
-    join(homedir(), ".pi/agent/skills/design-references/assets"),
   ].filter(Boolean);
   for (const dir of candidates) {
     if (existsSync(join(dir, "tokens"))) return dir;
   }
   throw new Error(
-    `找不到桶契约目录（已查找：${candidates.join(" / ")}）。先装 design-references skill（assets 随 skill 分发），或用 DESIGN_ASSETS_DIR 指定 assets 目录。`,
+    `找不到桶契约目录（已查找：${candidates.join(" / ")}）。本仓 skills/design-references/assets 缺失（clone 不完整？），或用 DESIGN_ASSETS_DIR 显式指定 assets 目录。`,
   );
 }
 

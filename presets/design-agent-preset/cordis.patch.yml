@@ -441,6 +441,14 @@
             name: '@deepseek-ai/dsh-tool-jobs'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              # 2026-12-03 分家：DSH 只从本仓 skills/ 解析自己的技能（design-references / hallmark）。
+              # 背景：dsH 技能根默认是 <项目>/.dsh/skills、<项目>/.agents/skills、~/.dsh/skills、~/.agents/skills；
+              # pi 侧把 design-references 改名 design-mode 后，本 Agent 的"第一动作加载 design-references"变成空操作，
+              # 且 hallmark 也改从 pi 的活树读取——把自有副本显式绑成 customSkillDirs 才能解耦。
+              # 保留 includeDefaultRoots（默认 true）以免误伤项目级/用户级技能；customSkillDirs 优先级高于用户根。
+              customSkillDirs:
+                - /Users/huanghaohai/Desktop/DSH/Chat/Design-Agent/skills
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: command-goal

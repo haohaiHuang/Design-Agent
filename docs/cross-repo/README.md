@@ -31,6 +31,7 @@
 | --- | --- | --- |
 | **资源行 + slug**（`skills/design-references/references/registry.md`、`registry.json` 的资源集合） | **必须一致** | 同一资源在两处用不同 slug，换机/新人会以为"这个资源不存在" |
 | **技能树指纹** `manifest.designReferencesHash` | **必须一致** | 它是"所有副本内容相同"的机械依据；一条命令即可对账 |
+| **2026-12-03 分家** | 本表转为**历史契约记录**：两条线各自自立（pi = 技能 + 插件；本仓 = 独立智能体），不再互相追债；分叉基线见 `scripts/check-checks-sync.mjs` 的 `KNOWN_DIVERGENCE` | 分家后差异是常态；等真机证据再决定是否搬 |
 | **路由短名单** `ROUTES`（`scripts/build-registry.mjs`） | **各自主张，不追求一致**（但有留痕） | 短名单是"主 + 需求特征命中"的策划结果，两侧用户面不同；全量目录是 `registry.md` |
 | **`manifest.registryGenerated`** | **两侧不同属预期** | 它哈希的是"本仓生成物"（含 ROUTES），用途是"纯重跑零 diff"+ 与本仓 `registry.json.generated` 对账 |
 | `registry.md` 内容 | **只有上游能改**；DSH 通过整文件复制同步 | 单一真相源，避免两侧各改一半 |
@@ -49,11 +50,11 @@ node plugins/design-router/scripts/check-checks-sync.mjs <上游>/extensions/des
 
 | 量 | 值 |
 | --- | --- |
-| 技能树指纹 | `sha256:fe25e656b266caff`（9 处副本一致，2026-11-05 复核） |
+| 技能树指纹 | `sha256:a6d8e74072a426b1`（**5 处**一致：本仓 + workbuddy/codex/claude/trae-work，2026-12-03 分家后复核） |
 | `registry.md` 文件指纹 | `sha256:d64e767b4f316ea4d0cde9791b64dc82f6a78835196bf4cce239e804c7cb615b` |
-| `workflow.md` 文件指纹 | `sha256:c0c9cc1272bc87be41f37df26b32567219b4677de5191d63ab9f97ad900da81a` |
+| `workflow.md` 文件指纹 | `sha256:80b7b4f5ef74953e91dfcabbe9052c819b31b315051a1e696f365baa2e071404` |
 | `ui-quickfix.md` 文件指纹 | `sha256:f943aa6a8a1370a2a8246924b8bc6c9bcf84af191fcbab4b0bb292b891784d54` |
-| `SKILL.md` 文件指纹 | `sha256:c0e04491161380109a00921b6554bad9588cba524c5c75930d3f2da2523c4217`（**在技能树指纹覆盖范围内**，改动它同样要同步各副本） |
+| `SKILL.md` 文件指纹 | `sha256:0a0140af92352302b1b8b6a9a73b12ac58a0c81a8200767e7cc09bded5d90cbf` |
 | `registryGenerated` | 上游 `ce807f1e0987` / DSH `54f523823a76`（不同属预期） |
 | 资源条目 | 两侧均 **110**（2026-11-05 资产化收口：8 桶契约 + 11 条快照 + 5 个新来源） |
 | EXTRA 池 | 各自主张（**非契约**）；两侧恰好相同：`logoExtra` 键 1/2/4、`hallmarkExtra[4]` 含 `kill-ai-slop` |

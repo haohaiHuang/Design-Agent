@@ -1,13 +1,19 @@
 #!/usr/bin/env node
 /**
- * check-checks-sync.mjs — 核对 pi 版 checks（TS）与 DSH 版 checks（MJS）的 gate 覆盖一致性
+ * check-checks-sync.mjs — **分叉基线与意外漂移**仪表盘（2026-12-03 起语义变更）
  *
- * 背景：design-router 的 checks/ 由上游移植。**2026-11 起上游把实现搬到 `tools/lib/*.mjs`**
- * （`extensions/design-router/checks/` 只剩测试与 fixtures），所以本脚本支持两种布局：
- *   · 上游 lib 目录（默认 `<pi>/tools/lib`）——按**规则族集合**比
- *    · 旧布局（实现就在 checks/，`.ts`）——按**文件逐个**比
+ * 背景：本脚本原用于"核对两侧 gate 覆盖是否一致"。**2026-12-03 两条线正式分家**：
+ * 上游 = pi 技能 + 插件（活树 `~/.agents/skills/design-mode`、`~/.pi/agent/tools/lib`），
+ * 本仓 = 独立智能体（自己的 skills/ 与 plugins/）。分家后**覆盖差异是常态、不是缺陷**。
+ * 因此本脚本的用途改为：
+ *   · 记录分叉基线（两侧各有什么，见 KNOWN_DIVERGENCE 与整模块清单）；
+ *   · 只对**未登记的**差异报警（❌ + 退出 1）——那才是真正的意外（谁动了覆盖却没记录）。
+ * 不要求互相追债：不催上游补 25/55/DR-T1/EM-18/KS-15/HC-10，也不催本仓补 TOK-1~7；
+ * 等真机出现"这边拦住了、那边没拦"的具体证据再按证据搬。
+ *
+ * 布局适配：**2026-11 起上游把实现搬到 `tools/lib/*.mjs`**（`extensions/design-router/checks/`
+ * 只剩测试与 fixtures），所以本脚本优先读 `<pi>/tools/lib`，退回旧布局（实现就在 checks/，`.ts`）。
  * 只比"覆盖了哪些 gate / 规则族"，不比阈值行为（行为一致性只能靠两侧各自测试锁住）。
- * 已登记差异走 KNOWN_GAPS（登记会腐烂：两侧一致后会报"登记过期"）。
  *
  * 同时做**技能树指纹对账**：`skills/design-references/` 的内容指纹在三处（DSH 仓库 / pi 仓库 /
  * 已安装 ~/.agents/skills）必须相同——这是"资源目录必须一致"的机械保证（manifest.designReferencesHash
@@ -33,16 +39,20 @@ const PI_CHECKS =
   process.argv[2] ||
   join(homedir(), "my-pi-skills", "extensions", "design-router", "checks");
 
-/** 已登记的覆盖差异（登记会腐烂：两侧一致后会报"登记过期"要求删除） */
-const KNOWN_GAPS = {
+/**
+ * 已承认的分叉差异（语义：**已承认、不待消除**；不是"待还的债"）。
+ * 登记会腐烂：某条两侧重新一致后会报"登记过期"，届时删除该条即可。
+ */
+const KNOWN_DIVERGENCE = {
   // DSH 侧先行、上游待跟进（2026-12-03 Gemini 对照审计 + 恢复轮）
   "25": "DSH 先行：hallmark gate 25 正文行宽 45–75ch（上游 tools/lib/layout.mjs 待补）",
   "55": "DSH 先行：hallmark gate 55 全大写显示字号 line-height<1.0（上游待补）",
   "DR-T1": "DSH 先行：正文字号档位 / 微字号（上游待补）",
   "EM-18": "DSH 先行：装饰性无限循环动画（上游 motion 待补）",
   "KS-15": "DSH 先行：文案 em dash（上游 kill-slop 待补）",
+  "HC-10": "DSH 先行：交付机器层 tokens.css 一致性（上游 handoff 待补；分家后不追债）",
   // 上游侧先行、DSH 待移植
-  "TOK-1": "上游新增 token 域检查（tools/lib/design-tokens.mjs 等），DSH 整模块待移植",
+  "TOK-1": "上游有、本仓无的 token 域检查（design-tokens 等模块）；分家后不追债，按真机证据再决定是否搬",
   "TOK-2": "同上",
   "TOK-3": "同上",
   "TOK-4": "同上",
@@ -116,24 +126,24 @@ const onlyDsh = [...dsh.numeric].filter((x) => !pi.numeric.has(x)).concat([...ds
 const onlyPi = [...pi.numeric].filter((x) => !dsh.numeric.has(x)).concat([...pi.prefixed].filter((x) => !dsh.prefixed.has(x))).sort();
 const unregistered = [];
 for (const id of onlyDsh) {
-  if (KNOWN_GAPS[id]) console.log(`⚠️  ${id}: ${KNOWN_GAPS[id]}`);
+  if (KNOWN_DIVERGENCE[id]) console.log(`⚠️  ${id}: ${KNOWN_DIVERGENCE[id]}`);
   else unregistered.push(`DSH 独有 ${id}`);
 }
 for (const id of onlyPi) {
-  if (KNOWN_GAPS[id]) console.log(`⚠️  ${id}: ${KNOWN_GAPS[id]}`);
+  if (KNOWN_DIVERGENCE[id]) console.log(`⚠️  ${id}: ${KNOWN_DIVERGENCE[id]}`);
   else unregistered.push(`上游独有 ${id}`);
 }
-const stale = Object.keys(KNOWN_GAPS).filter((id) => !onlyDsh.includes(id) && !onlyPi.includes(id));
-for (const id of stale) console.log(`⚠️  登记过期：${id} 两侧已一致，请从 KNOWN_GAPS 删除`);
+const stale = Object.keys(KNOWN_DIVERGENCE).filter((id) => !onlyDsh.includes(id) && !onlyPi.includes(id));
+for (const id of stale) console.log(`⚠️  登记过期：${id} 两侧已一致，请从 KNOWN_DIVERGENCE 删除`);
 if (!onlyDsh.length && !onlyPi.length) console.log(`✅ 覆盖集合一致（DSH ${dsh.numeric.size}+${dsh.prefixed.size} / 上游 ${pi.numeric.size}+${pi.prefixed.size}）`);
 fail += unregistered.length + stale.length;
-for (const u of unregistered) console.log(`❌ 未登记覆盖差异 ${u}`);
+for (const u of unregistered) console.log(`❌ 未登记覆盖差异（意外，请登记到 KNOWN_DIVERGENCE 或确认是否该同步）：${u}`);
 if (stale.length) console.log(`❌ ${stale.length} 条登记过期`);
 
 // ② 模块清单差异（上游有、DSH 没有的检查模块 → 整块未移植）
 const onlyPiModules = pi.modules.filter((m) => !dsh.modules.includes(m));
 const onlyDshModules = dsh.modules.filter((m) => !pi.modules.includes(m));
-if (onlyPiModules.length) console.log(`⚠️  上游有、DSH 无的模块（整块待移植）：${onlyPiModules.join(", ")}`);
+if (onlyPiModules.length) console.log(`⚠️  上游有、本仓无的模块（已承认差异，分家后不追债）：${onlyPiModules.join(", ")}`);
 if (onlyDshModules.length) console.log(`ℹ️  DSH 有、上游无的模块（DSH 自有扩展）：${onlyDshModules.join(", ")}`);
 
 console.log("");

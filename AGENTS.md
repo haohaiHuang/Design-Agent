@@ -51,7 +51,10 @@
 
 ## 4. 事实基线（随仓库演进更新，避免重复误判）
 
-- 上游 `my-pi-skills` = 技能 / 插件方法论**真源**；本仓库 = DSH 侧适配 + 增量（14 个原子动作、交接三件套、bundle 预设）
+- **2026-12-03 起与 `my-pi-skills` 分家**：本仓 = 独立智能体（自有技能 `skills/`、自有插件 `plugins/design-router/`、bundle 预设），pi = 技能 + 插件另一条线（活树 `~/.agents/skills/design-mode`、`~/.pi/agent/tools/lib`）。
+  **两者互不依赖、互不追债**：技能从本仓 `skills/` 解析（预设 `customSkillDirs` 绑定），桶契约从本仓副本取（`DESIGN_ASSETS_DIR` 可显式覆盖）；
+  覆盖差异由 `scripts/check-checks-sync.mjs` 的 `KNOWN_DIVERGENCE` 记录基线，只有**未登记**的差异才报警。
+  分家前（2026-09~11）的事实：上游曾是技能/插件方法论真源；相关历史见 `docs/cross-repo/` 与 `REVISION-LOG.md`，不改写。
 - 安装 = **bundle 路线**：`presets/design-agent-preset` + `plugins/design-router`，`dsh plugin add` 记录为 `link:` → 改仓库即时生效；**预设于新会话加载**
 - `DECISION.md` 段号：**§1–5 归共享技能**（`workflow.md`，§5 = 开发交接规格）；**§6 修改建议 / §7 开发交接提示词** 为本仓库扩展
 - 产物一律落 `designs/`；原项目**只读**
@@ -60,3 +63,4 @@
 ## 5. 变更记录
 
 - 2026-10-01 v1 建立。触发：会话中连续两次因用户质疑而改变结论，根因是缺少显式目的与判据排序。
+- 2026-12-03 v1.1 关系变更（§3.B.5 目的级，用户宣布「Design agent 和 pi 要分家了」）：与 `my-pi-skills` 分家，§4 事实基线同步改写；分家施工（技能根绑定、桶契约候选收敛、平台副本收敛、对账脚本语义改「分叉基线」）见 `REVISION-LOG.md` 2026-12-03 分家节。

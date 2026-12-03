@@ -182,9 +182,11 @@ plugins/design-router/
 
 ### Maintenance
 
-- `registry.md` is the **source of truth** (`~/.agents/skills/design-references/references/registry.md`); after editing it, run `node plugins/design-router/scripts/build-registry.mjs` to regenerate `data/registry.json` (+ `data/manifest.json` version metadata). **Never hand-edit registry.json.**
-- Checker logic follows upstream `extensions/design-router/checks/` (TS→MJS port); after upstream updates, run `node plugins/design-router/scripts/check-checks-sync.mjs /path/to/my-pi-skills/extensions/design-router/checks` to verify gate coverage — **then diff the checker constants by hand**: gate-number parity does not catch detail drift (e.g. an expanded default-font list). The KS regression test catches that class of drift.
-- After any checker change: `node index.test.mjs` and `node checks/kill-slop.test.mjs`.
+- `registry.md` is the **source of truth** (this repo's `skills/design-references/references/registry.md`); after editing it, run `node plugins/design-router/scripts/build-registry.mjs` to regenerate `data/registry.json` (+ `data/manifest.json` version metadata). **Never hand-edit registry.json.**
+- **Skill source of truth = this repo's `skills/design-references/`** (independent since the 2026-12-03 split from pi; the preset binds it via `customSkillDirs`). After editing it, copy it to every platform copy:
+  `for d in ~/.workbuddy ~/.codex ~/.claude ~/.trae; do rsync -a --delete skills/design-references/ "$d/skills/design-references/"; done`
+- Checkers have forked from pi (pi's live tree is `~/.pi/agent/tools/lib`); this repo no longer chases upstream gates.
+  `node plugins/design-router/scripts/check-checks-sync.mjs <pi>/extensions/design-router/checks` is a **fork-baseline dashboard**: acknowledged differences live in `KNOWN_DIVERGENCE` (⚠️); only **unregistered** differences fail with ❌ exit 1.
 
 ## One-shot reproduction (fresh machine)
 

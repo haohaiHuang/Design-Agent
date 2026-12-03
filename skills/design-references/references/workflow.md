@@ -163,7 +163,7 @@
 
 1. **按桶取契约（起手动作）**：调 `design_tokens <主桶> [--parts color,type,space,components]` 取该桶契约（37 个变量 + .ds-btn/.ds-card/.ds-field，单桶 ≤120 行）；主桶由环节 1 的 `design_route` 定位。**契约随桶变**，没有一套跨场景常驻的打底——同名变量在不同桶里就是不同的值，这正是换桶不撞车的原因。
 2. 从选定候选提取：色板（落到契约的 `--bg/--fg/--accent`，**不再用 R≥G>B 判暖调**——那是暖色桶的尺子）→ 字体栈（`--font-display/--font-body`）→ 间距（`--space-*`，4pt 基准）→ 质感规则（`--radius-*/--shadow-*`）
-3. 分支 A 补交互约束层：导航/状态/反馈（A1 用 design-md-skill 生成 DESIGN.md；或从 Beautiful UI 范式转译）
+3. 分支 A 补交互约束层：导航/状态/反馈（A1 用约束模板生成 DESIGN.md；或从 Beautiful UI 范式转译）
 4. 输出约束集：每条满足"可执行 + 可校验"，**每条标注来源**（桶契约哪个变量 / 参考 DESIGN.md 哪条规则 / 用户资产哪个 token）——禁止无来源的约束
 5. **展示约束集给用户确认**，确认后才进环节 3
 
@@ -214,13 +214,13 @@
 
 | 分支 | 执行工具 |
 | --- | --- |
-| A | kami（排版）/ huashu-design（HTML 高保真）/ Figma 家族 / motion（动效）/ **openpencil（软依赖，已装时：HTML 产物要变 .fig → `openpencil import`；.fig 产物要交前端 → `openpencil export -f jsx --style tailwind` / `-f html`；批量建组件/排 auto-layout → `openpencil eval`；未装跳过）** |
-| B1 海报 | gpt-image-2（图像）+ kami（排版） |
-| B2 杂志 | gpt-image-2（插图）+ kami（版式网格） |
-| B3 PPT | guizang-ppt-skill |
+| A | 排版实现 / HTML 高保真实现 / Figma 家族 / 动效库（motion）/ **openpencil（软依赖，已装时：HTML 产物要变 .fig → `openpencil import`；.fig 产物要交前端 → `openpencil export -f jsx --style tailwind` / `-f html`；批量建组件/排 auto-layout → `openpencil eval`；未装跳过）** |
+| B1 海报 | gpt-image-2（图像）+ 版式实现 |
+| B2 杂志 | gpt-image-2（插图）+ 版式网格实现 |
+| B3 PPT | 翻页 PPT 形态（任一实现） |
 | C1 素材 | Lucide / Fonts / Patterns 直引 |
-| C2 动效 | motion / motion-dev-animations |
-| C3 文档 | kami 技能 |
+| C2 动效 | 任一动效库（motion 等） |
+| C3 文档 | 手写 HTML 或任一排版实现 |
 
 **退化链**：对应技能 → 手写 HTML/任何绘图工具遵循令牌 → 任何能产出内容的工具。
 
@@ -259,7 +259,7 @@
 2. **三查按桶生效（不是通用验收尺）**：warmpaper 桶（及文档排版）照跑 Kami 三查——取色 R≥G>B / 品牌色面积 ≤5% / 页面密度 60-80%；其余桶改查自己的桶契约：`design_tokens <桶>` 输出的「可测特征」一条 + 色值白名单是否全落在该桶变量上。**冷色桶（darktech / dataviz / liquid）禁用 R≥G>B 判暖调**——旧尺子会把深蓝紫 accent 判成不合格（实测 `#5E6AD2`：R94 < G106），这是 P4 记录过的误伤。
 3. 风格一致性：逐条核对约束集（色板/质感/排版）；分支 B 补构图验收（poster-compositions.md 11 项：入口/焦点/主次比例/共同边线/沟槽/留白/破格≤1/图文层级/裁切安全/响应式）
 4. 分支 A 补 UX QA：导航/状态/反馈可用性（design-qa-checklist）
-5. **成品视觉评审——默认用独立 critic 子代理，不用产出者自评（关键纪律，源自 Anshu critic loop）**：产出者自评不客观（它看自己的代码/rationale 会自我辩护），且产出者与评审同分布 → 自评只是“自查语法”，不是品味判断。**注意：critic 也替代不了步骤 1c 的渲染核对**——critic 看的是截图，而"注释自毁导致令牌全失效""`clip` 掩盖的溢出"这类问题在截图里可能看着正常（实测两轮 critic 都没看出注释自毁，是计算样式核对抓到的）；**渲染核对、机器扫描、独立评审是三件事，都要做**。**起用边界**：① **必须起** —— 完整审计迭代（产出参考原型/修改方向）、L2 从零新建收尾、任何要交给开发当视觉基准的产物；② **可省** —— L0 纯查/纯萃取（只产报告或 token 文档）、单项微调的一条建议、纯事实核查；③ **不确定就起**：起 critic 的成本远低于把一个视觉缺陷交出去。评审动作：无头浏览器/截图工具渲染成品（多视口：桌面+移动+关键状态）→ **另起独立 critic 子代理（pi：调 `design-critic` agent；关键前提：critic 模型能力 ≥ 执行模型且支持视觉直读，否则审的是文字转述、能力降级）**（全新上下文、不携带约束集推导过程）→ 只喂截图路径 + {方向锁产物} + 环节 1 选定的真实参考/范例图当 moodboard（critic 不知晓产品 PRD，防止“功能正确性”污染审美判断）→ 按四维输出：方向保真 / 执行质量（对照工作室线）/ AI 味残留 / 克制度 → 10 分制独立打分。critic 提示词内嵌见下方「critic 评审提示词」；**critic prompt 里不写入通过线/验收线**（知道分数线 = 分数朝线虚胖，LLM 会迎合隐含目标），通过线只存在于你的验收决定里。视觉层 58 gates 照跑（机器子集层 1 已覆盖），critic 管 gates 管不了的“整体气质”判断。（无子代理能力时退化：huashu 5 维自查 + 无头浏览器截图 + 视觉模型复核，并明示这是自评降级）
+5. **成品视觉评审——默认用独立 critic 子代理，不用产出者自评（关键纪律，源自 Anshu critic loop）**：产出者自评不客观（它看自己的代码/rationale 会自我辩护），且产出者与评审同分布 → 自评只是“自查语法”，不是品味判断。**注意：critic 也替代不了步骤 1c 的渲染核对**——critic 看的是截图，而"注释自毁导致令牌全失效""`clip` 掩盖的溢出"这类问题在截图里可能看着正常（实测两轮 critic 都没看出注释自毁，是计算样式核对抓到的）；**渲染核对、机器扫描、独立评审是三件事，都要做**。**起用边界**：① **必须起** —— 完整审计迭代（产出参考原型/修改方向）、L2 从零新建收尾、任何要交给开发当视觉基准的产物；② **可省** —— L0 纯查/纯萃取（只产报告或 token 文档）、单项微调的一条建议、纯事实核查；③ **不确定就起**：起 critic 的成本远低于把一个视觉缺陷交出去。评审动作：无头浏览器/截图工具渲染成品（多视口：桌面+移动+关键状态）→ **另起独立 critic 子代理（pi：调 `design-critic` agent；关键前提：critic 模型能力 ≥ 执行模型且支持视觉直读，否则审的是文字转述、能力降级）**（全新上下文、不携带约束集推导过程）→ 只喂截图路径 + {方向锁产物} + 环节 1 选定的真实参考/范例图当 moodboard（critic 不知晓产品 PRD，防止“功能正确性”污染审美判断）→ 按四维输出：方向保真 / 执行质量（对照工作室线）/ AI 味残留 / 克制度 → 10 分制独立打分。critic 提示词内嵌见下方「critic 评审提示词」；**critic prompt 里不写入通过线/验收线**（知道分数线 = 分数朝线虚胖，LLM 会迎合隐含目标），通过线只存在于你的验收决定里。视觉层 58 gates 照跑（机器子集层 1 已覆盖），critic 管 gates 管不了的“整体气质”判断。（无子代理能力时退化：自评四维（方向保真 / 执行质量 / AI 味残留 / 克制度）自查 + 无头浏览器截图 + 视觉模型复核，并明示这是自评降级）
 
 **critic 评审提示词（换行处即变量位置；中文见括号）**：
 
@@ -312,7 +312,7 @@ Do NOT remove elements that carry the chosen direction's personality
 FAIL 项: {约束3: 品牌色面积超8% | 修正: 回环节2 收紧点缀色规则}
 ```
 
-**资源调用**：桶契约可测特征（V 规则·主·按桶，经 `design_tokens`）/ Kami 三查（V 规则·主，仅 warmpaper 与文档排版桶）/ huashu 5 维（V 规则·主）/ design-qa-checklist（V 规则·A）/ Zine 风格一致性（V 规则·B）/ 构图 11 项验收（V 规则·B，poster-compositions.md）/** 视觉迭代/审美投诉任务优先读 ui-quickfix.md（V 规则·次·源自 Waza /ui，产物已存在时的方向锁 + grep sibling + native exception + Aesthetic Review）** / **logo/icon 任务必读 design_patterns.md Part 4 图形质量底线（V 规则·次：GitHub 源优先，本地存档兜底）**。
+**资源调用**：桶契约可测特征（V 规则·主·按桶，经 `design_tokens`）/ Kami 三查（V 规则·主，仅 warmpaper 与文档排版桶）/ 自评四维（V 规则·主）/ design-qa-checklist（V 规则·A）/ Zine 风格一致性（V 规则·B）/ 构图 11 项验收（V 规则·B，poster-compositions.md）/** 视觉迭代/审美投诉任务优先读 ui-quickfix.md（V 规则·次·源自 Waza /ui，产物已存在时的方向锁 + grep sibling + native exception + Aesthetic Review）** / **logo/icon 任务必读 design_patterns.md Part 4 图形质量底线（V 规则·次：GitHub 源优先，本地存档兜底）**。
 
 **四段校验分层（每层管的东西不同，全跑）**：
 1. **机器层**：`design_audit`（pi 的 design-router extension / DSH 的 my-agent 预设插件，同源工具）跑可机器判定的 slop gates + 色值/emoji/字重/圆角/渐变扫描（合并了环节 4 机器扫描与 hallmark 机器子集）+ **动效 EM-* 子集**（grep 可查：EM-1 `transition: all` / EM-2 入场 `scale(0)` / EM-3 入场 `ease-in` / EM-4 刻意动画用内置 `ease-out` / EM-5 UI 时长 >300ms 无理由 / EM-6 keyframes 用于 toast/toggle 等快速触发 / EM-7 动 width/height/margin/padding/top/left / EM-8 缺 `prefers-reduced-motion` / EM-9 hover 无 `(hover:hover) and (pointer:fine)` 门控 / EM-10 锚定弹层 `transform-origin: center` / EM-17 `will-change` 用在非合成属性（只应用 transform/opacity/filter）；来源 emilkowalski/skills `skills/review-animations/STANDARDS.md`（勿写成裸 `STANDARDS.md`——该仓根目录无此文件），需精确值直引时读 ~/Desktop/DSH/Chat/Design-Agent/… 或 https://github.com/emilkowalski/skills/blob/main/skills/review-animations/STANDARDS.md）。**机器实现映射**：EM-2/EM-3/EM-5/EM-17 为 design_audit 独立 gate；EM-1 由 gate 10 覆盖、EM-7 由 gate 14 覆盖、EM-8 由 gate 27 覆盖（同语义不重复输出）；EM-4/6/9/10 为 grep 自查。**编号段位**：EM-1~EM-10 + EM-17 为机器层，EM-11~EM-16 为视觉层自查号；新增机器 gate 从 EM-18 起往后追加，不改既有号
@@ -336,16 +336,29 @@ FAIL 项: {约束3: 品牌色面积超8% | 修正: 回环节2 收紧点缀色规
   ## 2. 候选与选择理由（环节 1）  2-3 候选（token 草稿+理由）+ 用户选定项与理由
   ## 3. 页面规范/约束集（环节 2） 最终确认的 ≤10 条约束，每条带来源标注
   ## 4. 校验结果（环节 4）    design_audit 输出 + 按桶三查对照（warmpaper: Kami 三查 / 其余: 契约可测特征）+ PASS/FAIL
-  ## 5. 开发交接规格（仅转开发时写）  六类字段，见下
+  ## 5. 开发交接规格（仅转开发时写）  七类字段，见下
   ```
   规范供开发交接直接用，候选理由供追溯；该文档即开发交接包的主体。
-- **§5 开发交接规格的六类字段（仅“要转开发”才写，不转开发不写）**——借 design-ops `handoff-spec` 骨架（上游未装，内容已内化到本段，不另建第二个交接物）：
+- **§5 开发交接规格的七类字段（仅“要转开发”才写，不转开发不写）**——借 design-ops `handoff-spec` 骨架（上游未装，内容已内化到本段，不另建第二个交接物）：
   1. **视觉规格**：间距/尺寸/色（写 token 名不写 hex）/字阶/圆角/阴影/响应式断点行为
   2. **交互规格**：各状态清单（default / hover / focus-visible / active / disabled / loading / error / success 中适用的）+ 动效参数（属性/时长/缓动，直接引约束集的 EM-* 数值）+ 键盘交互
   3. **内容规格**：字符上限与截断、动态内容 min/max、empty/loading/error 文案
   4. **资产交付**：字体文件、图标（SVG 命名约定）、图片分辨率与格式变体
   5. **边界情况**：最短/最长内容、各断点行为、a11y（ARIA / 键盘可达 / 读屏）
   6. **实现注记**：可复用组件、数据结构假设、API 依赖、性能注意
+  7. **实现映射表（必填，仅转开发时）**：把每个可见元素映射到**可执行的实现物**，写成 markdown 表：
+
+     | 元素 | 语义角色 | 目标项目已有实现 | 等价实现 | 状态 | 证据 |
+     | --- | --- | --- | --- | --- | --- |
+     | 顶部指标卡 | 指标摘要 | `Card` + `Heading` | `.metric-card` | default / loading / empty | `reference-x.html:42` |
+
+     - **两列实现至少填一列**：目标项目没有该组件时，必须给等价实现（否则交接失去自包含性，开发照此实现会落空）。
+     - **证据必须写成 `文件:行号`**，且文件在交付包内可达、行号不越界；指向文书自身时可用 `§N`。
+     - **状态列必填**：default / hover / focus / disabled / loading / error / empty 中适用的那几个。（机器只在列存在但整列为空时告警，整列缺失不报——缺列靠人看）
+     - **覆盖度不机器判定**（静态解析分不清布局容器与可见块，硬判必误报），交环节 4 `critique` / 盲测。
+     - 写完先跑 `design_handoff_check <designs 目录>`——HC-9 机器能验的是**表头三串 / 两列实现至少一列 / 状态列非空 / 证据文件可达且行号不越界**（`文件:行号` 的行号段是可选的，写不写它不报错），**error 级清零再交**；它同时跑 HC-1~HC-8（引用路径可达 / 文书 vs 原型数值互斥 / 对比度可复算 / 工具归属 / 证据新鲜度 / 未定义令牌 / 验收自洽性 / 反向断言）——这些是 `design_audit` 看不到的，`design_audit` 只扫原型自己的 CSS，不比对文书与原型。
+
+     为什么：数值对了不等于可执行。开发拿到「圆角 12 / 内边距 16」仍要自己推组件与状态——这正是盲测里 A-3「依据不可达」的形状。
   **详略分界**：产物为 HTML/CSS 时，1–2 类可直接指向源码/token 文件（不重抄数值）；产物为静态图/Figma（.fig/.pen）时才需写全精确值（即真正的 redline 场景）。
 - **默认不进入开发**：设计完成 ≠ 开始开发。除非用户**显式**要求（"开始开发/实现上线/继续做下去"），否则本流程止于设计交付——不写生产代码、不搭后端、不做工程化。
 - **转开发的条件与方式**：用户要求开发时，`designs/DECISION.md` 作为开发交接包（含设计文件清单），建议交给开发 Agent/流程执行；不默认自己动手写生产代码。

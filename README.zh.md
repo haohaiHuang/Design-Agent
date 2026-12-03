@@ -150,12 +150,15 @@ plugins/design-router/
 
 ### 维护
 
-- registry.md 是**真源**（`~/.agents/skills/design-references/references/registry.md`），
+- registry.md 是**真源**（本仓 `skills/design-references/references/registry.md`），
   改动后运行 `node plugins/design-router/scripts/build-registry.mjs` 重生成
   `data/registry.json`（含 `data/manifest.json` 版本元数据）；**禁止手改 registry.json**
-- 检查器逻辑跟随上游 `extensions/design-router/checks/`（TS→MJS 移植），上游更新后运行
-  `node plugins/design-router/scripts/check-checks-sync.mjs /path/to/my-pi-skills/extensions/design-router/checks`
-  核对 gate 覆盖一致性（阈值细节仍需人工对照移植）
+- **技能真源 = 本仓 `skills/design-references/`**（2026-12-03 与 pi 分家后自立；预设用 `customSkillDirs` 绑定它）。
+  改动后整份复制到平台副本，否则各平台停在旧版：
+  `for d in ~/.workbuddy ~/.codex ~/.claude ~/.trae; do rsync -a --delete skills/design-references/ "$d/skills/design-references/"; done`
+- 检查器与 pi 侧已分叉（pi 活树 `~/.pi/agent/tools/lib`）。本仓不再追上游 gate：
+  `node plugins/design-router/scripts/check-checks-sync.mjs <pi>/extensions/design-router/checks` 是**分叉基线仪表盘**——
+  已承认差异走 `KNOWN_DIVERGENCE`（⚠️），只有**未登记**差异才 ❌ 退出 1；真机出现"这边拦住、那边没拦"再按证据搬
 
 ## 一键复现（全新机器安装本仓库）
 

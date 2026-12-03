@@ -45,6 +45,19 @@ test("注册 10 个工具，8 只读 + 2 写入（design_quality / design_gap）
   assert.match(byName.design_gap.description, /不会自动写回 registry/);
 });
 
+test("design_tokens 主路径：不注入 DESIGN_ASSETS_DIR 也能命中本仓 assets（2026-12-03 分家）", async () => {
+  const { design_tokens } = tools();
+  const saved = process.env.DESIGN_ASSETS_DIR;
+  delete process.env.DESIGN_ASSETS_DIR;
+  try {
+    const text = await design_tokens.execute({ bucket: "editorial" });
+    assert.match(text, /--bg:/, "不注入 env 时应从本仓 skills/design-references/assets 命中");
+    assert.doesNotMatch(text, /找不到桶契约目录/, "不该退化到报错");
+  } finally {
+    if (saved !== undefined) process.env.DESIGN_ASSETS_DIR = saved;
+  }
+});
+
 test("design_tokens 按桶取契约（≤120 行）且未知桶列出 8 个可选项", async () => {
   const { design_tokens } = tools();
   const text = await design_tokens.execute({ bucket: "editorial" });

@@ -6,6 +6,65 @@
 
 ---
 
+## 2026-12-03 · 与 pi 分家（M0–M3）
+
+**背景**：用户宣布「Design agent 和 pi 要分家了」。pi 侧给出 M1/M2/M3（findAssetsDir 收敛、对账脚本改语义、平台副本收敛）与 N1/N2（历史不改写、互不追债）。我核对了它的事实（全部属实），另发现一条它没看到的、**当时就是坏的**：**技能根本加载不到**——`~/.agents/skills/` 里只剩 pi 改名后的 `design-mode`，`~/.dsh/skills/` 里也没有，而 persona 第一条硬要求是"第一动作必须加载 `design-references`"。加上 `hallmark` 当时也是从 pi 的活树读的，所以补了 M0 并排在第一位。执行顺序 **M0 → M1 → M3 → M2**。
+
+> **目的级变更备案（AGENTS.md §3.B.5）**：与上游的关系（谁是方法论真源、同步方向）属目的级，用户已明确宣布分家；§4 事实基线随之改写，§5 记 v1.1。
+
+### 改动 M0：技能根绑定到本仓（`presets/design-agent-preset/cordis.patch.yml`）
+
+`skill-filesystem` 行加 `config.customSkillDirs: [<本仓>/skills]`。效果：`design-references` 与 `hallmark` 都从本仓解析（`customSkillDirs` 优先级高于用户根），不再依赖 `~/.agents/skills`；保留 `includeDefaultRoots` 以免误伤项目级/用户级技能。**这条是分家里唯一"原本就是坏的"**——不修，persona 第一步永远是空操作。
+
+### 改动 M1：桶契约候选收敛（`scripts/design-tokens.mjs`）
+
+`findAssetsDir()` 候选从「env → `~/.agents/skills/…` → 本仓 → `~/.pi/agent/skills/…`」改为「**env → 本仓**」。理由：后两条自 pi 改名后就永久 MISS，且"先猜外部再兜底自己"的顺序本身就是错的设计。错误文案同步改成与逻辑一致（不再说"先装 design-references skill"）；删掉不再使用的 `homedir` 导入；**补一条主路径测试**（不注入 `DESIGN_ASSETS_DIR` 也能命中本仓 assets）——原测试两处都注入 env，主路径零覆盖。
+
+### 改动 M2：对账脚本改「分叉基线仪表盘」（`scripts/check-checks-sync.mjs`）
+
+- 头注释写死分叉日与用途：分家后覆盖差异是常态，本脚本只对**未登记**的差异报警。
+- `KNOWN_GAPS` → `KNOWN_DIVERGENCE`，语义改为"**已承认、不待消除**"；补登 `HC-10`（上一轮加闸门时漏登，正是它把脚本报成 ❌）。
+- 未登记差异仍 ❌ + 退出 1（只留给真正的意外：谁动了覆盖却没记录）。
+- TOK-* 与整模块缺口的措辞改为"上游有、本仓无（分家后不追债）"，不再写"整块待移植"。
+
+### 改动 M3：平台副本收敛 + 技能基线升级
+
+- 先做三方比对，发现一个反直觉事实：**本仓的 `SKILL.md` / `references/workflow.md` 比 4 份平台副本旧**——副本已是"依赖分层版"（技能名解耦、自评四维），`workflow.md` 还含 HC-9 的七类字段与实现映射表；本仓停在旧版（仍点名 `design-md-skill`/`kami`，§5 只有六类字段）。pi 的 `design-mode` 是它自己的重构方向（playbooks/、anti-patterns.md），不是本仓该跟的线。
+- 处理：**采用副本为基线**（`cp` 两件到本仓）→ 去掉分家前遗留的「（pi）」标注 → `rsync -a --delete` 同步 4 处平台副本 → `build-registry.mjs` 重生成 manifest。
+- 结果：5 处技能树指纹统一 `sha256:a6d8e74072a426b1`（本仓 + workbuddy/codex/claude/trae-work）；`~/.pi/agent/skills` 与 `~/.agents/skills` 两处副本已不存在（不依赖它们）。
+
+### 改动 4：文档同步
+
+- `AGENTS.md`：§4 事实基线改写为"两条线各自自立、互不依赖互不追债"，§5 记 v1.1。
+- `README.zh.md` / `README.md`「维护」段：技能真源改本仓、给出平台副本同步命令、说明对账脚本已改"分叉基线"语义。
+- `docs/cross-repo/README.md`：基线表更新到新指纹与"5 处一致"；契约表加一行「2026-12-03 分家——本表转为历史契约记录」。
+
+### 为什么（判据）
+
+§2-② 判断真实性：技能与桶契约若不能从本仓独立解析，"判断为真"就是空话（agent 第一步加载不到技能，后面全是猜）。§1-③ 边界不破：全程只读 pi 的活树，未改、未删、未依赖其路径存在。§2-③ 显式结构 > DRY：不做跨仓抽象，两边各自留副本，用登记表管差异。
+
+### 怎么验证
+
+- 插件测试 **35/35**（34 → 35：新增"不注入 env 也能命中本仓 assets"）。
+- `findAssetsDir()` 不注入 env 实测命中 `/…/Design-Agent/skills/design-references/assets`。
+- 对账脚本**退出码 0**：已承认差异全为 ⚠️（25/55/DR-T1/EM-18/HC-10/KS-15 + TOK-1~5/TOK-7 + 6 个模块），5 处技能副本同指纹。
+- 预设 `cordis.patch.yml` YAML 解析合法。
+
+### 分家后契约（写死，防再问）
+
+1. 技能真源 = 本仓 `skills/design-references/`（由 preset `customSkillDirs` 绑定）；改动后整份复制到 4 处平台副本。
+2. 桶契约 = 本仓 `skills/design-references/assets/`；要复用外部 token 桶只能 `DESIGN_ASSETS_DIR` 显式指定。
+3. 插件 = 本仓 `plugins/design-router/`；pi 的活树（`~/.agents/skills/design-mode`、`~/.pi/agent/tools/lib`）只读不依赖。
+4. **互不追债**：不催 pi 补 25/55/DR-T1/EM-18/HC-10/KS-15，也不催本仓补 TOK-1~7；等真机出现"这边拦住、那边没拦"的具体证据再按证据搬（N2）。
+5. **编号空间自立**：同一 gate 号在两仓可指不同语义，跨仓比号无意义；两份 slop-test.md 各在各自仓内自洽。不为假想冲突提前改号。
+6. 历史不改写（N1）：`docs/cross-repo/` 的切片、本文件的「pi 版同步」段、README 的"上游仓库"链接保留为"曾从 pi 分支出来"的事实记录。
+
+### pi 侧
+
+无需 pi 动作。若 pi 想把本仓这几条闸门搬过去，DSH 实现可逐段照抄；本仓不要求、也不等待。
+
+---
+
 ## 2026-12-03 · 机器层交付（tokens.css）+ 现网拦截（来源：《如何构建一套确定性的设计与前端生成工作流》）
 
 **背景**：用户拿来一篇方法论文章（AGUI 落地：适用边界 / 业务组件沉淀 / Codebase 作真源 / 六阶段链路 / 逆向搭建）。对照结论：它的**六阶段里我们已经覆盖五阶段**（确定性脚本检查有 `design_audit` + `HC-*`，比它细；单轮止损在 persona 里已写死"同一产物各工具最多 2 轮，第 3 轮要先合"；异常状态补全在环节 3 交互/内容规格里；"轻量样式表 + 组件片段库"其实已有 —— 桶契约 `assets/tokens/<bucket>.css` × 8，各 37 变量 + `.ds-btn/.ds-card/.ds-field`）。真缺口两条：**① 输出物只有叙述层，没有机器可读的数值真源**（用户点名的那条）② **存量迭代没有"现网拦截"硬步骤**。第三条（页面骨架模板库）属共享资产，交上游。
