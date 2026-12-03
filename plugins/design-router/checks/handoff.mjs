@@ -27,6 +27,9 @@
  *   HC-9 实现映射表      —— §5 是否把「元素 → 实现物」落成可核对的表：表存在、每行两列实现至少一列、
  *                          证据 path:line 真实可达、状态列非空；声称「项目已有」的组件在项目里搜得到。
  *                          覆盖度（每个可见块有没有行）不机器判定——见该段注释。
+ *   HC-10 机器层一致性    —— 转开发的交付必须带 `designs/tokens.css`（数值真源）：叙述层写的 `--x: value`
+ *                          要与机器层同值；原型用到、别处有定义但没进 tokens.css 的令牌也报。
+ *                          （2026-12-03，目的级变更·用户裁定 A：输出物不能只是纯文本。）
  */
 
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
@@ -641,6 +644,68 @@ export function runHandoffChecks(opts = {}) {
       });
     }
   }
+
+    // ---------- HC-10 机器层一致性（tokens.css）----------
+    // 2026-12-03 新增。目的级变更（用户裁定 A）：**要交给开发**的产物除叙述层外必须带机器可读的数值真源
+    // `designs/tokens.css`；叙述层（DECISION/constraints）只引用变量名。理由：纯文本规范有二义性、长上下文
+    // 会被遗忘，开发拿到"圆角 12"还得自己推变量名——真机盲测里 A-3「依据不可达」正是这类。
+    const manualLayer = files.find((f) => /(^|\/)tokens\.css$/i.test(f));
+    const declaresDevHandoff = /(##\s*5\.|开发交接规格|实现映射表)/.test(docText);
+    const tokenPairs = (text) => {
+      const out = new Map();
+      for (const m of text.matchAll(/--([a-z0-9-]+)\s*:\s*([^;{}<>\n]+)/g)) {
+        // 文书里的写法常带 markdown 包裹（`--r: 12px`）或句末标点，先剥掉再比，
+        // 否则会把「12px`」当成「12px」的漂移（首版真机即报了这个假阳）。
+        const v = m[2]
+          .replace(/[`"'*]/g, "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .replace(/[;,.，。]+$/, "")
+          .toLowerCase();
+        if (v && !out.has(m[1])) out.set(m[1], v);
+      }
+      return out;
+    };
+    if (manualLayer) {
+      const layerText = readIfFile(manualLayer) || "";
+      const layer = tokenPairs(layerText);
+      const docPairs = tokenPairs(docText);
+      const drifted = [];
+      for (const [name, v] of docPairs) {
+        if (!layer.has(name)) drifted.push(`--${name}（机器层缺）`);
+        else if (layer.get(name) !== v) drifted.push(`--${name}: 文书 ${v} ≠ tokens.css ${layer.get(name)}`);
+      }
+      if (drifted.length) {
+        findings.push({
+          gate: "HC-10",
+          rule: "manual-layer-drift",
+          severity: "error",
+          message: `叙述层与机器层（${basename(manualLayer)}）数值不一致：${drifted.slice(0, 5).join("；")}${drifted.length > 5 ? ` …（共 ${drifted.length} 项）` : ""}——开发按哪份实现取决于他先看哪个文件，必须同值。`,
+          location: basename(manualLayer),
+        });
+      }
+      const missingInLayer = new Set();
+      for (const m of protoText.matchAll(/var\(\s*--([a-z0-9-]+)\s*\)/g)) {
+        if (defined.has(m[1]) && !layer.has(m[1])) missingInLayer.add(m[1]);
+      }
+      if (missingInLayer.size) {
+        findings.push({
+          gate: "HC-10",
+          rule: "manual-layer-missing",
+          severity: "warn",
+          message: `原型用到、但 ${basename(manualLayer)} 未定义的令牌：${[...missingInLayer].map((x) => "--" + x).join(", ")}——它们只活在散落样式里，开发拿不到真源。`,
+          location: basename(manualLayer),
+        });
+      }
+    } else if (declaresDevHandoff) {
+      findings.push({
+        gate: "HC-10",
+        rule: "manual-layer-absent",
+        severity: "warn",
+        message: "交付物声明了开发交接（§5 / 实现映射表）但没有机器层 `designs/tokens.css`：纯文本规范有二义性，开发只能猜数值。补 `:root` 里的全部 token，并让 DECISION 只引用变量名。",
+        location: "DECISION.md",
+      });
+    }
 
   return findings;
 }

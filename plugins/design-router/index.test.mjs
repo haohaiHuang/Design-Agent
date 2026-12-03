@@ -699,3 +699,63 @@ test("恢复 gate 14：transition 简写也认（含 border- 守卫与 accordion
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- 2026-12-03（目的级变更·用户裁定 A）：HC-10 机器层 tokens.css ----
+
+test("HC-10：机器层 tokens.css 与叙述层同值 → 不报；漂移 → error", async () => {
+  const { design_handoff_check } = tools();
+  const root = mkdtempSync(join(tmpdir(), "dr-hc10-"));
+  const designs = join(root, "designs");
+  mkdirSync(designs, { recursive: true });
+  const proto = `<!DOCTYPE html><html><head><style>:root{--r:12px;--ink:#111827}.card{border-radius:var(--r);color:var(--ink)}</style></head><body><div class="card">x</div></body></html>`;
+  const writeAll = (tokenR) => {
+    writeFileSync(join(designs, "proto.html"), proto);
+    writeFileSync(join(designs, "tokens.css"), `:root { --r: ${tokenR}; --ink: #111827; }\n`);
+    writeFileSync(
+      join(designs, "DECISION.md"),
+      "# DECISION\n\n## 5. 开发交接规格\n\n- 圆角：`--r: 12px`\n- 正文色：`--ink: #111827`\n",
+    );
+  };
+  try {
+    writeAll("12px");
+    const same = await design_handoff_check.execute({ target: designs });
+    assert.doesNotMatch(same, /\[HC-10\]/, `同值不该报 HC-10：\n${same}`);
+
+    writeAll("8px");
+    const drift = await design_handoff_check.execute({ target: designs });
+    assert.match(drift, /\[HC-10\]/, `数值漂移必须报 HC-10：\n${drift}`);
+    assert.match(drift, /--r/, "报错应点名具体令牌");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("HC-10：缺 tokens.css 但声明开发交接 → warn；原型用到未进机器层的令牌 → warn", async () => {
+  const { design_handoff_check } = tools();
+  const root = mkdtempSync(join(tmpdir(), "dr-hc10b-"));
+  const designs = join(root, "designs");
+  mkdirSync(designs, { recursive: true });
+  try {
+    // ① 无 tokens.css，但 DECISION 有 §5
+    writeFileSync(join(designs, "DECISION.md"), "# DECISION\n\n## 5. 开发交接规格\n\n- 圆角 12px\n");
+    writeFileSync(join(designs, "proto.html"), `<!DOCTYPE html><html><body><p>x</p></body></html>`);
+    const absent = await design_handoff_check.execute({ target: designs });
+    assert.match(absent, /\[HC-10\]/, `声明了开发交接却缺机器层应 warn：\n${absent}`);
+
+    // ② 有 tokens.css，但原型用的令牌只在 DECISION 里定义（没进机器层）
+    writeFileSync(join(designs, "tokens.css"), ":root { --r: 12px; }\n");
+    writeFileSync(
+      join(designs, "DECISION.md"),
+      "# DECISION\n\n## 5. 开发交接规格\n\n- 圆角：`--r: 12px`\n- 次要文字：`--muted: #6b7280`\n",
+    );
+    writeFileSync(
+      join(designs, "proto.html"),
+      `<!DOCTYPE html><html><head><style>:root{--r:12px;--muted:#6b7280}.card{border-radius:var(--r);color:var(--muted)}</style></head><body><div class="card">x</div></body></html>`,
+    );
+    const partial = await design_handoff_check.execute({ target: designs });
+    const hc10 = partial.split("\n").filter((l) => /\[HC-10\]/.test(l)).join(" ");
+    assert.match(hc10, /--muted|未定义/, `未进机器层的令牌应被点名：\n${partial}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
