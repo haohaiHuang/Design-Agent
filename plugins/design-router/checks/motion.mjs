@@ -8,6 +8,7 @@
  *   EM-3  进入方向用 ease-in           → 🔴
  *   EM-5  进入方向时长 > 300ms          → 🟡
  *   EM-17 will-change 用在非合成属性    → 🟡
+ *   EM-18 装饰性无限循环动画            → 🟡（2026-12-03）
  * （编号依共享 `skills/design-references/references/workflow.md` 的 EM 清单，本模块只用机器层号）
  *
  * ## 为什么需要方向判定
@@ -279,6 +280,20 @@ export function runMotionChecks(files) {
         "overlong-transition",
         "warn",
         `<${r.selector}> 过渡时长 ${over.join("/")}ms > 300ms（UI 通用上限；modal/drawer/overlay 可 200–500ms）。`,
+        r.line,
+      );
+    }
+    // ---- EM-18: 装饰性无限循环动画（idle bobbing）---- 2026-12-03 新增 ----
+    // 加载/骨架/进度/环境氛围类的无限循环是合法语境；其余"一直在动"基本只是让页面显得有生气。
+    const EXEMPT18 = /loading|skeleton|spinner|progress|marquee|caret|cursor|shimmer|placeholder|\bbg\b|background|ambient|noise|grain|particle|aurora|glow/i;
+    for (const r of rules) {
+      if (!/\binfinite\b/i.test(r.decls)) continue;
+      if (EXEMPT18.test(r.selector)) continue;
+      report(
+        "EM-18",
+        "idle-infinite-animation",
+        "warn",
+        `<${r.selector}> 无限循环动画（animation … infinite）：装饰性 idle 动画读作"在动"而非"有用"。加载/骨架/进度/环境氛围类可豁免（注释写 slop-ignore 说明）。`,
         r.line,
       );
     }

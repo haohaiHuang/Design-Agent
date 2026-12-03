@@ -75,6 +75,10 @@ const AI_VOICE_EN = [
   /\bblazing[- ]fast\b/i,
   /\bseamless(?:ly)?\b/i,
   /\beffortless(?:ly)?\b/i,
+  // 2026-12-03（Gemini frontend-design 对照）补：elevate / reimagine / revolutionize
+  /\belevat(?:e|es|ing)\b/i,
+  /\breimagin(?:e|es|ed|ing)\b/i,
+  /\brevolutioni[sz](?:e|es|ing)\b/i,
 ];
 // 中文 AI 文案腔（自有补充，高精度词组；单字"极致/赋能/闭环"仅在复合词组里报）
 const AI_VOICE_CN = /一站式|重新定义|颠覆式|无缝(?:衔接|体验)?|极致体验|丝滑(?:体验|流畅)?|降本增效|提质增效|体验闭环|业务闭环/;
@@ -160,6 +164,26 @@ export function runKillSlopChecks(files) {
         severity: "warn",
         message: `直接声明显示衬线 ${serif.count} 处（Playfair/Lora/Cormorant/DM Serif 等）：「${serif.sample}」。SaaS/工具页面是 slop 默认；编辑出版语境可保留，但正文用衬线要能说出理由。令牌（--font-*）定义/引用豁免。`,
         location: loc(f.path, serif.firstLine),
+      });
+    }
+
+    // ---- KS-15: em dash（U+2014）----
+    // 2026-12-03 新增：`ui-quickfix.md` 的 Hard Rules 早就写了「禁 em dash（U+2014）——输出语言规则」，
+    // 但一直没有机器闸门。只看**可见文案**（剥掉 style/script/注释/标签），避免 CSS 注释里的分隔线误命中。
+    const visibleText = c
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<[^>]+>/g, " ");
+    const dashCount = (visibleText.match(/\u2014/g) || []).length;
+    if (dashCount > 0) {
+      const firstDashLine = c.split("\n").findIndex((l) => l.includes("\u2014")) + 1;
+      findings.push({
+        gate: "KS-15",
+        rule: "em-dash-copy",
+        severity: "warn",
+        message: `文案里 ${dashCount} 处 em dash（U+2014）。ui-quickfix 硬规则禁 em dash：中文破折号改逗号/冒号/分号，英文改句号或分句；引用原文/讨论该符号本身时用 \`slop-ignore: <理由>\` 豁免。`,
+        location: loc(f.path, firstDashLine || 1),
       });
     }
 

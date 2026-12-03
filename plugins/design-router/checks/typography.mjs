@@ -1,10 +1,12 @@
 /**
  * checks/typography.mjs — 字体纪律检查（移植自 design-router checks/typography.ts）
  *
- * 覆盖 hallmark gate 1 / 37 / 38a + design-references 环节4 字重扫描。
+ * 覆盖 hallmark gate 1 / 37 / 38a + design-references 环节4 字重扫描 + DR-T1（正文字号档位 / 微字号，2026-12-03）。
  * 全部为文本可判定；视觉/上下文类判定不在本模块。
  */
 import { loc, grepLines, collectCssVars, resolveVar } from "./types.mjs";
+// CSS 提取/解析与动效模块共用（源码在 motion.mjs，移植自上游 motion.ts）
+import { extractCss, parseCss } from "./motion.mjs";
 
 const DEFAULT_FONTS = /\b(Inter|Roboto|Open Sans|Poppins|Lato|Arial|Helvetica|Times New Roman|Space Grotesk|Manrope|Plus Jakarta Sans|Geist|Sora|DM Sans)\b/i;
 
@@ -49,7 +51,7 @@ export function runTypographyChecks(files) {
         gate: "37",
         rule: "font-family-count",
         severity: "error",
-        message: `${families.size} 个字体家族（2+1 规则上限 3）：${[...families].join(" / ")}。拆掉一个回 body 或 display。`,
+        message: `${families.size} 个字体家族（2+1 规则上限 3）：${[...families].join(" / ")}。拆掉一个回 body 或 display；数字对齐用 \`font-variant-numeric: tabular-nums\`，不要为数字再上第三个等宽族。`,
         location: loc(f.path),
       });
     }
@@ -103,6 +105,48 @@ export function runTypographyChecks(files) {
         location: loc(f.path, ln),
       });
     }
+    // ---- DR-T1: 正文字号档位 > 3（2026-12-03 新增，来源 Gemini frontend-design 对照）----
+    // 设计 Agent 最稳定的 AI 结构特征之一：每段各发明 20/22/24px 中间档。
+    // 正文最多 3 档；标题/显示/品牌字豁免；令牌（var()）不计数；密集数据表允许第 4 档，但要在约束集里写明。
+    {
+      const css = extractCss(c, f.path, f.kind);
+      if (css) {
+        const EXEMPT_SEL = /(^|[\s,.#:>])(h[1-6]|hero|display|title|wordmark|masthead|brand|stat|lede|lead)/i;
+        const MICRO_SEL = /meta|caption|footnote|legal|note|hint|badge|tag|label|axis|legend|table|td|th|chart|tooltip|sup|sub|kbd|code|pre/i;
+        const sizes = new Map();
+        const microTiny = [];
+        for (const r of parseCss(css).rules) {
+          if (EXEMPT_SEL.test(r.selector)) continue;
+          const m = r.decls.match(/(?:^|[;{\s])font-size\s*:\s*([\d.]+)(px|rem)\b/i);
+          if (!m) continue;
+          const px = m[2].toLowerCase() === "rem" ? Number(m[1]) * 16 : Number(m[1]);
+          if (!Number.isFinite(px) || px <= 0) continue;
+          const rounded = Math.round(px * 100) / 100;
+          if (!sizes.has(rounded)) sizes.set(rounded, r.selector.slice(0, 36));
+          if (px < 13 && !MICRO_SEL.test(r.selector)) microTiny.push(`${rounded}px@${r.selector.slice(0, 28)}`);
+        }
+        if (sizes.size > 3) {
+          const list = [...sizes.keys()].sort((a, b) => a - b);
+          findings.push({
+            gate: "DR-T1",
+            rule: "type-scale-steps",
+            severity: "warn",
+            message: `正文出现 ${sizes.size} 档字号（${list.join(" / ")}px；标题/显示/品牌字豁免，令牌不计数）。正文最多 3 档——差异交给字重、字体与颜色；密集数据表可保留第 4 档，但要在约束集里写明。`,
+            location: loc(f.path),
+          });
+        }
+        if (microTiny.length) {
+          findings.push({
+            gate: "DR-T1",
+            rule: "micro-type",
+            severity: "info",
+            message: `非微文案上下文出现 <13px 字号 ${microTiny.length} 处（${microTiny.slice(0, 3).join("、")}${microTiny.length > 3 ? " …" : ""}）：首屏 <13px 读起来像注释；微文案（meta/caption/table/axis）豁免。`,
+            location: loc(f.path),
+          });
+        }
+      }
+    }
+
   }
 
   return findings;

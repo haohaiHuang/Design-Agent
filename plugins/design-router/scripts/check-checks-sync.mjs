@@ -2,9 +2,12 @@
 /**
  * check-checks-sync.mjs — 核对 pi 版 checks（TS）与 DSH 版 checks（MJS）的 gate 覆盖一致性
  *
- * 背景：design-router 的 checks/ 由 my-pi-skills/extensions/design-router/checks/ 移植（TS→MJS）。
- * 未来 pi 版更新检查器时，阈值细节无法逐行 diff，容易漏同步。本脚本从两版提取
- * 实际使用的 gate 号（排除类型定义里的字符串），对比覆盖是否一致。
+ * 背景：design-router 的 checks/ 由上游移植。**2026-11 起上游把实现搬到 `tools/lib/*.mjs`**
+ * （`extensions/design-router/checks/` 只剩测试与 fixtures），所以本脚本支持两种布局：
+ *   · 上游 lib 目录（默认 `<pi>/tools/lib`）——按**规则族集合**比
+ *    · 旧布局（实现就在 checks/，`.ts`）——按**文件逐个**比
+ * 只比"覆盖了哪些 gate / 规则族"，不比阈值行为（行为一致性只能靠两侧各自测试锁住）。
+ * 已登记差异走 KNOWN_GAPS（登记会腐烂：两侧一致后会报"登记过期"）。
  *
  * 同时做**技能树指纹对账**：`skills/design-references/` 的内容指纹在三处（DSH 仓库 / pi 仓库 /
  * 已安装 ~/.agents/skills）必须相同——这是"资源目录必须一致"的机械保证（manifest.designReferencesHash
@@ -30,19 +33,53 @@ const PI_CHECKS =
   process.argv[2] ||
   join(homedir(), "my-pi-skills", "extensions", "design-router", "checks");
 
-/** 提取实际使用的 gate 号（排除类型定义、注释里的字符串） */
-function extractGates(content) {
-  const gates = new Set();
-  // 匹配 gate: "N" / gate: N / "gate N" / gate 'N' — 过滤注释行和 interface/type 定义
-  const lines = content.split("\n");
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
-    if (/^\s*(interface|type|export interface|export type)\b/.test(trimmed)) continue;
-    const m = trimmed.match(/gate[\s:]*["']?(\d+)[a-z-]*["']?/i) || trimmed.match(/["']gate\s+(\d+)["']/i);
-    if (m) gates.add(m[1]);
+/** 已登记的覆盖差异（登记会腐烂：两侧一致后会报"登记过期"要求删除） */
+const KNOWN_GAPS = {
+  // DSH 侧先行、上游待跟进（2026-12-03 Gemini 对照审计 + 恢复轮）
+  "25": "DSH 先行：hallmark gate 25 正文行宽 45–75ch（上游 tools/lib/layout.mjs 待补）",
+  "55": "DSH 先行：hallmark gate 55 全大写显示字号 line-height<1.0（上游待补）",
+  "DR-T1": "DSH 先行：正文字号档位 / 微字号（上游待补）",
+  "EM-18": "DSH 先行：装饰性无限循环动画（上游 motion 待补）",
+  "KS-15": "DSH 先行：文案 em dash（上游 kill-slop 待补）",
+  // 上游侧先行、DSH 待移植
+  "TOK-1": "上游新增 token 域检查（tools/lib/design-tokens.mjs 等），DSH 整模块待移植",
+  "TOK-2": "同上",
+  "TOK-3": "同上",
+  "TOK-4": "同上",
+  "TOK-5": "同上",
+  "TOK-7": "同上",
+};
+
+/** 提取 gate / 规则族标识（排除注释与类型定义） */
+function extractIds(content) {
+  const numeric = new Set();
+  const prefixed = new Set();
+  for (const line of content.split("\n")) {
+    const s = line.trim();
+    if (s.startsWith("//") || s.startsWith("*") || s.startsWith("/*")) continue;
+    if (/^\s*(interface|type|export interface|export type)\b/.test(s)) continue;
+    for (const m of s.matchAll(/["']([A-Z]{2,3}-[A-Z]?\d+[a-z]?)["']/g)) prefixed.add(m[1]);
+    const m2 = s.match(/gate[\s:]*["']?(\d+)[a-z-]*["']?/i) || s.match(/["']gate\s+(\d+)["']/i);
+    if (m2) numeric.add(m2[1]);
   }
-  return [...gates].sort((a, b) => Number(a) - Number(b));
+  return { numeric, prefixed };
+}
+
+/** 扫一个目录里的实现文件（排除测试/运行器/桩），合并标识集合与文件清单 */
+function scanDir(dir) {
+  const numeric = new Set();
+  const prefixed = new Set();
+  const modules = [];
+  for (const f of readdirSync(dir)) {
+    if (!/\.(mjs|ts)$/.test(f)) continue;
+    if (/\.test\.(mjs|ts)$/.test(f) || /^run-tests\./.test(f) || /^pi-harness\./.test(f) || /^render-static\./.test(f)) continue;
+    const content = readFileSync(join(dir, f), "utf8");
+    const ids = extractIds(content);
+    for (const n of ids.numeric) numeric.add(n);
+    for (const x of ids.prefixed) prefixed.add(x);
+    modules.push(f.replace(/\.(mjs|ts)$/, ""));
+  }
+  return { numeric, prefixed, modules };
 }
 
 function checkDir(label, dir, base) {
@@ -64,29 +101,42 @@ function checkDir(label, dir, base) {
   return out;
 }
 
-const pi = checkDir("pi", PI_CHECKS);
-const dsh = checkDir("dsh", DSH_CHECKS);
-if (!pi || !dsh) process.exit(1);
-
-const allFiles = new Set([...Object.keys(pi), ...Object.keys(dsh)]);
+// 上游实现目录：优先 <pi>/tools/lib（2026-11 起的布局），否则退回 checks/ 旧布局
+const PI_LIB = (() => {
+  const cand = join(PI_CHECKS, "..", "..", "..", "tools", "lib");
+  return existsSync(cand) ? cand : PI_CHECKS;
+})();
+const dsh = scanDir(DSH_CHECKS);
+const pi = scanDir(PI_LIB);
+console.log(`上游实现目录: ${PI_LIB}`);
 let fail = 0;
-for (const f of [...allFiles].sort()) {
-  const p = pi[f] || [];
-  const d = dsh[f] || [];
-  const same = JSON.stringify(p) === JSON.stringify(d);
-  if (same) {
-    console.log(`✅ ${f}: ${p.length ? p.join(",") : "(纯类型/工具，无 gate)"}`);
-  } else {
-    fail++;
-    console.log(`⚠️  ${f}: pi=[${p.join(",")}] dsh=[${d.join(",")}] — 需要同步`);
-  }
+
+// ① 规则族 / 数字 gate 的集合差异
+const onlyDsh = [...dsh.numeric].filter((x) => !pi.numeric.has(x)).concat([...dsh.prefixed].filter((x) => !pi.prefixed.has(x))).sort();
+const onlyPi = [...pi.numeric].filter((x) => !dsh.numeric.has(x)).concat([...pi.prefixed].filter((x) => !dsh.prefixed.has(x))).sort();
+const unregistered = [];
+for (const id of onlyDsh) {
+  if (KNOWN_GAPS[id]) console.log(`⚠️  ${id}: ${KNOWN_GAPS[id]}`);
+  else unregistered.push(`DSH 独有 ${id}`);
 }
+for (const id of onlyPi) {
+  if (KNOWN_GAPS[id]) console.log(`⚠️  ${id}: ${KNOWN_GAPS[id]}`);
+  else unregistered.push(`上游独有 ${id}`);
+}
+const stale = Object.keys(KNOWN_GAPS).filter((id) => !onlyDsh.includes(id) && !onlyPi.includes(id));
+for (const id of stale) console.log(`⚠️  登记过期：${id} 两侧已一致，请从 KNOWN_GAPS 删除`);
+if (!onlyDsh.length && !onlyPi.length) console.log(`✅ 覆盖集合一致（DSH ${dsh.numeric.size}+${dsh.prefixed.size} / 上游 ${pi.numeric.size}+${pi.prefixed.size}）`);
+fail += unregistered.length + stale.length;
+for (const u of unregistered) console.log(`❌ 未登记覆盖差异 ${u}`);
+if (stale.length) console.log(`❌ ${stale.length} 条登记过期`);
+
+// ② 模块清单差异（上游有、DSH 没有的检查模块 → 整块未移植）
+const onlyPiModules = pi.modules.filter((m) => !dsh.modules.includes(m));
+const onlyDshModules = dsh.modules.filter((m) => !pi.modules.includes(m));
+if (onlyPiModules.length) console.log(`⚠️  上游有、DSH 无的模块（整块待移植）：${onlyPiModules.join(", ")}`);
+if (onlyDshModules.length) console.log(`ℹ️  DSH 有、上游无的模块（DSH 自有扩展）：${onlyDshModules.join(", ")}`);
+
 console.log("");
-if (fail) {
-  console.log(`❌ ${fail} 个文件 gate 覆盖不一致——对照 pi 版检查移植是否完整。`);
-} else {
-  console.log("✅ 全部 checks 与 pi 版 gate 覆盖一致。");
-}
 
 // ---------- 技能树指纹对账（所有存在的副本必须相同）----------
 // 平台目录约定取自上游 `docs/skill-sync-map.md`（pi 的规范路径是 ~/.pi/agent/skills，不是 ~/.pi/skills）。

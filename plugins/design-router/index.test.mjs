@@ -89,20 +89,23 @@ test("默认字体（Arial）触发 gate 1", async () => {
   }
 });
 
-test("动效 EM-2/3/5 机器 gates 触发", async () => {
+test("动效 EM-2/3/5 机器 gates 触发（motion.mjs 方向感知实现；旧 layout 朴素实现已删）", async () => {
   const { design_audit } = tools();
   const dir = mkdtempSync(join(tmpdir(), "dr-em-"));
   try {
     writeFileSync(
       join(dir, "bad.css"),
       "@keyframes enter { from { transform: scale(0); } to { transform: scale(1); } }\n" +
-        ".btn { animation-timing-function: ease-in; }\n" +
+        // EM-3 走 motion.mjs 的方向感知：识别 transition 进入方向（裸 animation-timing-function 无方向信息，不报）
+        ".btn { transition: opacity .2s ease-in; }\n" +
         ".panel { transition-duration: 500ms; }\n",
     );
     const out = await design_audit.execute({ target: dir });
     assert.match(out, /\[gate EM-2\]/);
     assert.match(out, /\[gate EM-3\]/);
     assert.match(out, /\[gate EM-5\]/);
+    // 同一违规不得出现两次（2026-12-03 修：layout.mjs 曾保留一份重复的 EM 段）
+    assert.equal((out.match(/\[gate EM-3\]/g) || []).length, 1, "EM-3 不应重复输出");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -547,6 +550,152 @@ test("design_gap：report 写入本地日志、list 按关键词聚合，且不�
     assert.match(await design_gap.execute({ action: "oops" }), /report 或 list/);
   } finally {
     delete process.env.DSH_DESIGN_ROUTER_GAP_LOG;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- 2026-12-03（Gemini frontend-design 对照审计）新增闸门 ----
+
+test("回归 KS-15：文案 em dash 命中，代码/注释里不算", async () => {
+  const { design_audit } = tools();
+  const dir = mkdtempSync(join(tmpdir(), "dr-dash-"));
+  const page = (body, css = "") =>
+    `<!DOCTYPE html><html><head><style>html{overflow-x:clip}\nbody{font-family:Inter Tight,sans-serif}\n${css}\n</style></head><body>\n${body}\n</body></html>`;
+  try {
+    writeFileSync(join(dir, "dash.html"), page("<p>第一句——第二句</p>"));
+    const a = await design_audit.execute({ target: join(dir, "dash.html") });
+    assert.match(a, /\[gate KS-15\]/, `文案 em dash 应命中：\n${a}`);
+
+    // CSS 注释里的分隔线不算文案
+    writeFileSync(join(dir, "css-only.html"), page("<p>clean</p>", "/* 分隔 —— 结构说明 */\n.a{color:#111}"));
+    const b = await design_audit.execute({ target: join(dir, "css-only.html") });
+    assert.doesNotMatch(b, /\[gate KS-15\]/, `CSS 注释里的破折号不该报：\n${b}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("回归 gate 25 / gate 55：正文行宽越界与全大写紧行高", async () => {
+  const { design_audit } = tools();
+  const dir = mkdtempSync(join(tmpdir(), "dr-2555-"));
+  const page = (css) =>
+    `<!DOCTYPE html><html><head><style>html{overflow-x:clip}\nbody{font-family:Inter Tight,sans-serif}\n${css}\n</style></head><body><p>x</p></body></html>`;
+  try {
+    writeFileSync(join(dir, "bad.html"), page(".prose{max-width:92ch}\nh2.hero{text-transform:uppercase;line-height:.92}"));
+    const bad = await design_audit.execute({ target: join(dir, "bad.html") });
+    assert.match(bad, /\[gate 25\]/, `92ch 应命中行宽 gate：\n${bad}`);
+    assert.match(bad, /\[gate 55\]/, `全大写 + 行高 .92 应命中：\n${bad}`);
+
+    writeFileSync(join(dir, "ok.html"), page(".prose{max-width:64ch}\nh2.hero{text-transform:uppercase;line-height:1.05}"));
+    const ok = await design_audit.execute({ target: join(dir, "ok.html") });
+    assert.doesNotMatch(ok, /\[gate 25\]/, `64ch 在可读区间内不该报：\n${ok}`);
+    assert.doesNotMatch(ok, /\[gate 55\]/, `行高 1.05 不该报：\n${ok}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("回归 DR-T1：正文 4 档字号命中、3 档不报（标题/令牌豁免）", async () => {
+  const { design_audit } = tools();
+  const dir = mkdtempSync(join(tmpdir(), "dr-t1-"));
+  const page = (css) =>
+    `<!DOCTYPE html><html><head><style>html{overflow-x:clip}\nbody{font-family:Inter Tight,sans-serif}\n${css}\n</style></head><body><p>x</p></body></html>`;
+  try {
+    writeFileSync(join(dir, "four.html"), page(".p1{font-size:15px}.p2{font-size:16px}.p3{font-size:17px}.p4{font-size:18px}"));
+    const a = await design_audit.execute({ target: join(dir, "four.html") });
+    assert.match(a, /\[gate DR-T1\]/, `4 档字号应命中：\n${a}`);
+
+    writeFileSync(join(dir, "three.html"), page(".p1{font-size:15px}.p2{font-size:16px}.p3{font-size:17px}\nh1{font-size:48px}.hero{font-size:clamp(3rem,6vw,6rem)}"));
+    const b = await design_audit.execute({ target: join(dir, "three.html") });
+    assert.doesNotMatch(b, /\[gate DR-T1\]/, `3 档 + 标题豁免不该报：\n${b}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("回归 EM-18：装饰性无限循环命中、加载骨架豁免", async () => {
+  const { design_audit } = tools();
+  const dir = mkdtempSync(join(tmpdir(), "dr-em18-"));
+  const page = (css) =>
+    `<!DOCTYPE html><html><head><style>html{overflow-x:clip}\nbody{font-family:Inter Tight,sans-serif}\n@media (prefers-reduced-motion: reduce){.orb{animation:none}}\n${css}\n</style></head><body><p>x</p></body></html>`;
+  try {
+    writeFileSync(join(dir, "orb.html"), page(".orb{animation:float 6s ease-in-out infinite}"));
+    const a = await design_audit.execute({ target: join(dir, "orb.html") });
+    assert.match(a, /\[gate EM-18\]/, `装饰性无限循环应命中：\n${a}`);
+
+    writeFileSync(join(dir, "skeleton.html"), page(".skeleton{animation:shimmer 1.4s linear infinite}"));
+    const b = await design_audit.execute({ target: join(dir, "skeleton.html") });
+    assert.doesNotMatch(b, /\[gate EM-18\]/, `骨架屏无限循环应豁免：\n${b}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- 2026-12-03 恢复：interim 合并把 DSH 的 checks 退回旧版，以下三组是 Phase 9/10 的成果，重新锁住 ----
+
+test("恢复 DR-A 家族：DR-A3/A4/A7/A8 正例命中、反例静默", async () => {
+  const { design_audit } = tools();
+  const dir = mkdtempSync(join(tmpdir(), "dr-dra-"));
+  const page = (body) =>
+    `<!DOCTYPE html><html><head><style>html{overflow-x:clip}\nbody{font-family:Inter Tight,sans-serif}\n:focus-visible{outline:2px solid #4F46E5}\n</style></head><body>\n${body}\n</body></html>`;
+  try {
+    writeFileSync(
+      join(dir, "bad.html"),
+      page('<nav><a href="#x">x</a></nav>\n<button><svg viewBox="0 0 24 24"><path d="M0 0"/></svg></button>\n<div onclick="go()">点我</div>\n<span tabindex="3">顺序外</span>'),
+    );
+    const bad = await design_audit.execute({ target: join(dir, "bad.html") });
+    for (const g of ["DR-A3", "DR-A4", "DR-A7", "DR-A8"]) assert.match(bad, new RegExp(`\\[gate ${g}\\]`), `应命中 ${g}`);
+
+    writeFileSync(
+      join(dir, "ok.html"),
+      page('<a class="skip" href="#main">跳到主内容</a>\n<nav><a href="#x">x</a></nav>\n<button aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0"/></svg></button>\n<div role="button" tabindex="0" onclick="go()">点我</div>\n<main id="main">正文</main>'),
+    );
+    const ok = await design_audit.execute({ target: join(dir, "ok.html") });
+    assert.doesNotMatch(ok, /\[gate DR-A/, `反例不该命中 DR-A：\n${ok}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("恢复 CS-2 与 DR-A4 分工：role=button → CS-2；裸 onclick → DR-A4，不重叠", async () => {
+  const { design_audit } = tools();
+  const dir = mkdtempSync(join(tmpdir(), "dr-cs2-"));
+  const page = (body) =>
+    `<!DOCTYPE html><html><head><style>html{overflow-x:clip}\nbody{font-family:Inter Tight,sans-serif}\n:focus-visible{outline:2px solid #4F46E5}\n</style></head><body>\n${body}\n</body></html>`;
+  try {
+    writeFileSync(join(dir, "role.html"), page('<div role="button" tabindex="0">x</div>'));
+    const a = await design_audit.execute({ target: join(dir, "role.html") });
+    assert.match(a, /\[gate CS-2\]/);
+    assert.doesNotMatch(a, /\[gate DR-A4\]/);
+
+    writeFileSync(join(dir, "bare.html"), page('<div onclick="go()">x</div>'));
+    const b = await design_audit.execute({ target: join(dir, "bare.html") });
+    assert.match(b, /\[gate DR-A4\]/);
+    assert.doesNotMatch(b, /\[gate CS-2\]/);
+
+    // 元素级判定：minified 单行里旁边元素带 tabindex 也不该漏报
+    writeFileSync(join(dir, "min.html"), page('<div onclick="go()">x</div><span tabindex="3">y</span>'));
+    const c = await design_audit.execute({ target: join(dir, "min.html") });
+    assert.match(c, /\[gate DR-A4\]/, `minified 单行不该漏 DR-A4：\n${c}`);
+    assert.match(c, /\[gate DR-A8\]/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("恢复 gate 14：transition 简写也认（含 border- 守卫与 accordion 豁免）", async () => {
+  const { design_audit } = tools();
+  const dir = mkdtempSync(join(tmpdir(), "dr-g14-"));
+  const page = (css) =>
+    `<!DOCTYPE html><html><head><style>html{overflow-x:clip}\nbody{font-family:Inter Tight,sans-serif}\n${css}\n</style></head><body><p>x</p></body></html>`;
+  try {
+    writeFileSync(join(dir, "bad.html"), page(".card{transition:width .3s ease}"));
+    assert.match(await design_audit.execute({ target: join(dir, "bad.html") }), /\[gate 14\]/);
+    writeFileSync(join(dir, "kf.html"), page("@keyframes grow{from{height:0}to{height:120px}}\n.panel{animation:grow .4s}"));
+    assert.match(await design_audit.execute({ target: join(dir, "kf.html") }), /\[gate 14\]/);
+    writeFileSync(join(dir, "ok.html"), page(".input{transition:border-width .2s}\n.accordion-panel{transition:height .3s}"));
+    assert.doesNotMatch(await design_audit.execute({ target: join(dir, "ok.html") }), /\[gate 14\]/);
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

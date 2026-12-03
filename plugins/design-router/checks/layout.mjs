@@ -1,10 +1,13 @@
 /**
  * checks/layout.mjs — 布局/视觉纪律检查（移植自 design-router checks/layout.ts）
  *
- * 覆盖 hallmark gate 2 / 10 / 14 / 24 / 34 / 50 / 51 + design-references 环节4 圆角/渐变扫描。
+ * 覆盖 hallmark gate 2 / 10 / 14 / 24 / 25 / 34 / 50 / 51 / 55 + design-references 环节4 圆角/渐变扫描。
+ * （2026-12-03：EM-* 段已删除——动效 gate 全部由 checks/motion.mjs 承担，此前两处重复输出同一违规。）
  * 全部为文本可判定；渲染类（gate 6/35/36/44/45）不在本模块。
  */
 import { loc, grepLines, pageText, collectCssVars, propValueSpan, resolveVar, isSrOnlyIdiom } from "./types.mjs";
+// CSS 提取/解析与动效模块共用（源码在 motion.mjs，移植自上游 motion.ts）
+import { extractCss, parseCss, kfSteps, ACCORDION_SEL } from "./motion.mjs";
 
 const SPACING_OK = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 56, 64, 72, 80, 96, 128, 160, 192];
 const RADIUS_OK = new Set([0, 2, 4, 6, 8, 12, 16, 24, 32, 999, 9999]);
@@ -44,30 +47,39 @@ export function runLayoutChecks(files) {
     }
 
     // ---- gate 14: 动画布局属性 ----
-    const LAYOUT_PROPS = /\b(width|height|top|left|margin|padding)\b/i;
-    for (const ln of grepLines(c, /transition-property\s*:/i)) {
-      const line = c.split("\n")[ln - 1];
-      const m = line.match(/transition-property\s*:\s*([^;]+)/i);
-      if (m && LAYOUT_PROPS.test(m[1])) {
-        findings.push({
-          gate: "14",
-          rule: "animate-layout-prop",
-          severity: "warn",
-          message: `transition-property 动画布局属性：${m[1].trim()}（width/height/top/left/margin/padding）。改动画 transform/opacity。`,
-          location: loc(f.path, ln),
-        });
-      }
-    }
-    for (const m of c.matchAll(/@keyframes\s+[\w-]+\s*\{([^}]*)\}/g)) {
-      const hit = m[1].match(LAYOUT_PROPS);
-      if (hit) {
-        findings.push({
-          gate: "14",
-          rule: "animate-layout-prop",
-          severity: "warn",
-          message: `@keyframes 帧内动画布局属性：${hit[0]}。改动画 transform/opacity。`,
-          location: loc(f.path),
-        });
+    // 走 motion.ts 的 CSS 解析（而非裸正则），掉两个漏报：
+    //   ① 只认 `transition-property:`，漏掉 `transition: width .2s` 简写
+    //   ② `@keyframes ... \{([^}]*)\}` 只吃到第一帧，`to` 帧里的布局属性全漏
+    // 另加 craft 段豁免：height 用于 accordion 是允许的。`(?<!border-)` 防 `border-left-color` 误报。
+    {
+      const css14 = extractCss(c, f.path, f.kind);
+      if (css14) {
+        const { rules: rs14, keyframes: kf14 } = parseCss(css14);
+        const LAYOUT_PROPS = /(?<!border-)\b(width|height|top|left|margin|padding)\b/i;
+        const push14 = (what        , line        ) =>
+          findings.push({
+            gate: "14",
+            rule: "animate-layout-prop",
+            severity: "warn",
+            message: `${what}（width/height/top/left/margin/padding 触发 layout 与整层 repaint）。改动画 transform/opacity（clip-path 可豁免）。`,
+            location: loc(f.path, line),
+          });
+        for (const r of rs14) {
+          const decl =
+            (r.decls.match(/(?:^|[;{\s])transition\s*:\s*([^;}]+)/i)?.[1] ?? "") +
+            " " +
+            (r.decls.match(/transition-property\s*:\s*([^;}]+)/i)?.[1] ?? "");
+          const hit = decl.match(LAYOUT_PROPS);
+          if (!hit) continue;
+          if (hit[1].toLowerCase() === "height" && ACCORDION_SEL.test(r.selector)) continue; // height 仅 accordion
+          push14(`<${r.selector}> 过渡动画布局属性 ${hit[1]}`, r.line);
+        }
+        for (const kf of kf14) {
+          const hit = kfSteps(kf.body).map((s) => s.decls).join(" ").match(LAYOUT_PROPS);
+          if (!hit) continue;
+          if (hit[1].toLowerCase() === "height" && ACCORDION_SEL.test(kf.name)) continue;
+          push14(`动画 <${kf.name}> 帧内动画布局属性 ${hit[1]}`, kf.line);
+        }
       }
     }
 
@@ -197,52 +209,51 @@ export function runLayoutChecks(files) {
       }
     }
 
-    // ---- 动效 EM-* 子集（来源 emilkowalski/skills STANDARDS.md，grep 可查的机器子集）----
-    // EM-1（transition: all）由 gate 10 覆盖；EM-7（布局属性动画）由 gate 14 覆盖——同语义不重复输出。
 
-    // EM-2: 入场动画 scale(0)（内容从 scale(0) 进入会闪跳/布局抖动）
-    for (const ln of grepLines(c, /@keyframes[^\{]*\s*\{[^}]*scale\s*\(\s*0\s*\)|transform\s*:[^;]*scale\s*\(\s*0\s*\)/i)) {
-      findings.push({
-        gate: "EM-2",
-        rule: "motion-enter-scale-zero",
-        severity: "warn",
-        message: "动效 EM-2: 入场动画 scale(0)（transform: scale(0)）。入场应从 scale(0.95-0.98) 起，避免闪跳/布局抖动。",
-        location: loc(f.path, ln),
-      });
-    }
-
-    // EM-3: UI 元素上用 ease-in（UI 动画应默认 ease-out；ease-in 用于离场）
-    for (const ln of grepLines(c, /animation-timing-function\s*:\s*ease-in\b|transition-timing-function\s*:\s*ease-in\b/i)) {
-      findings.push({
-        gate: "EM-3",
-        rule: "motion-ease-in-ui",
-        severity: "warn",
-        message: "动效 EM-3: UI 元素上使用 ease-in（animation/transition-timing-function: ease-in）。UI 入场/状态变化应默认 ease-out；ease-in 仅用于离场动画。",
-        location: loc(f.path, ln),
-      });
-    }
-
-    // EM-5: UI 动画时长 >300ms 无理由（UI 状态变化应在 300ms 内；>300ms 仅限叙事性/全屏过渡）
-    for (const ln of grepLines(c, /(animation|transition)-duration\s*:\s*([^;]+)/i)) {
-      const line = c.split("\n")[ln - 1];
-      const m = line.match(/(animation|transition)-duration\s*:\s*([^;]+)/i);
-      if (!m) continue;
-      const durVals = m[2].match(/(\d+(?:\.\d+)?)(ms|s)\b/gi);
-      if (!durVals) continue;
-      const over = durVals.filter((v) => {
-        const n = parseFloat(v);
-        return /ms$/i.test(v) ? n > 300 : n > 0.3;
-      });
-      if (over.length) {
-        findings.push({
-          gate: "EM-5",
-          rule: "motion-duration-over-300",
-          severity: "warn",
-          message: `动效 EM-5: UI 动画时长 >300ms（${over.join(", ")}）无理由。UI 状态变化应在 300ms 内；>300ms 仅限叙事性/全屏过渡。`,
-          location: loc(f.path, ln),
-        });
+    // ---- gate 25: 正文容器行宽超出 45–75ch 可读区间（只认显式 ch，避免误报）----
+    // 2026-12-03 新增（hallmark gate 25 此前既不在机器集、也不在视觉自查清单）。
+    {
+      const css25 = extractCss(c, f.path, f.kind);
+      if (css25) {
+        for (const r of parseCss(css25).rules) {
+          const m = r.decls.match(/(?:^|[;{\s])max-width\s*:\s*(\d{1,3})ch\b/i);
+          if (!m) continue;
+          const n = Number(m[1]);
+          if (n >= 45 && n <= 75) continue;
+          findings.push({
+            gate: "25",
+            rule: "prose-measure",
+            severity: "warn",
+            message: `<${r.selector.slice(0, 40)}> 正文行宽 ${n}ch（可读区间 45–75ch）：低于 45ch 读起来顿挫，高于 75ch 眼睛丢行。`,
+            location: loc(f.path, r.line),
+          });
+        }
       }
     }
+
+    // ---- gate 55: 全大写标题 + line-height < 1.0（换行会撞字帽）----
+    {
+      const css55 = extractCss(c, f.path, f.kind);
+      if (css55) {
+        const DISPLAY_SEL = /(^|[\s,.#:>])(h1|h2|h3|hero|display|title|wordmark|masthead|stat)/i;
+        for (const r of parseCss(css55).rules) {
+          if (!DISPLAY_SEL.test(r.selector)) continue;
+          if (!/(?:^|[;{\s])text-transform\s*:\s*uppercase/i.test(r.decls)) continue;
+          const lh = r.decls.match(/(?:^|[;{\s])line-height\s*:\s*(\d*\.?\d+)/i);
+          if (!lh) continue;
+          const v = Number(lh[1]);
+          if (!(v > 0 && v < 1)) continue;
+          findings.push({
+            gate: "55",
+            rule: "allcaps-tight-leading",
+            severity: "warn",
+            message: `<${r.selector.slice(0, 40)}> 全大写显示字号配 line-height ${lh[1]}（< 1.0）：换行时字帽会相撞。至少 1.0–1.05，或改用小号大写字母。`,
+            location: loc(f.path, r.line),
+          });
+        }
+      }
+    }
+
   }
 
   return findings;

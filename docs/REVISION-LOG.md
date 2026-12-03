@@ -6,6 +6,53 @@
 
 ---
 
+## 2026-12-03 · Gemini frontend-design 对照审计（+ 恢复 interim 合并丢失的检查器）
+
+**背景**：用户拿来一份 Google Gemini 的 `gemini-frontend-design` SKILL.md（Apache-2.0）问有没有值得吸收的。对照结论：它的绝大部分已被 hallmark 58 gates + 本仓 checks 覆盖，而且我们更严（首屏构图有 `poster-compositions.md` 的 32 构图与落地页子集；渲染核对有环节 4「1c」三件套：iframe 375 壳、截图非空、计算样式快照）。真正值得拿的是 5 条机器可判纪律。审计过程另外暴露两件更要紧的事：① 上游 2026-11 把实现搬到 `tools/lib/*.mjs` 后，本仓 checks 被 interim 合并**退回旧版**（a11y 丢了 DR-A3~A8、layout 的 gate 14 退回只认 `transition-property:`、cheat 的 CS-2 退回与 DR-A4 重叠的粗版，对应测试一起消失）；② layout.mjs 与 motion.mjs 同时实现 EM-2/3/5，同一违规报两次。
+
+### 改动 1：新增 5 条机器闸门（对照的有效增量）
+
+- **KS-15 文案 em dash**（`checks/kill-slop.mjs`）：`ui-quickfix.md` 的 Hard Rules 早就写了「禁 em dash（U+2014）」，但一直没有机器闸门。只看**可见文案**（剥 style/script/注释/标签），warn 级；CSS 注释里的分隔线不计。顺带把 `elevate` / `reimagine` / `revolutionize` 补进 KS-14 词表（英文 AI 腔词表此前缺这三个）。
+- **gate 25 正文行宽**（`checks/layout.mjs`）：`max-width: Nch` 落在 45–75 之外才报——只认显式 `ch`，避免误报。
+- **gate 55 全大写 + 紧行高**（`checks/layout.mjs`）：显示字号 `text-transform: uppercase` 且 `line-height < 1.0` → 换行时字帽相撞。
+- **DR-T1 正文字号档位**（`checks/typography.mjs`）：正文最多 3 档（标题/显示/品牌字豁免，`var()` 令牌不计数）；附带 `<13px` 的 info 级提示（微文案豁免）。这是 Gemini 那份里最有价值的一条：AI 生成页面最稳定的结构特征之一就是每段各发明 20/22/24px 中间档。
+- **EM-18 装饰性无限循环**（`checks/motion.mjs`）：`animation … infinite`；加载/骨架/进度/环境氛围类豁免。
+- **gate 37 提示补 remedy**：数字对齐用 `font-variant-numeric: tabular-nums`，不要为数字再上第三个等宽族。**家族上限仍保留我们的 2+1，不降到 Gemini 的 ≤2**——降到 2 会误杀 editorial / terminal 方向（判据 §2-②：判断要对，不能为对齐一份外部 skill 牺牲方向表达能力）。
+
+### 改动 2：恢复 interim 合并丢失的检查器（回归修复）
+
+| 文件 | 恢复内容 | 为什么必须修 |
+| --- | --- | --- |
+| `checks/a11y.mjs` | 整文件换成上游 `tools/lib/a11y.mjs`（208 行）：DR-A3/A4/A5/A7/A8 回归；DR-A4 是**元素级**（`openTags` + 否定式后顾正则，minified 单行不漏、Vue `@click` 不漏、`data-onclick` 不误报） | 5 条可达性检查整族消失，属 §2-①直接受损 |
+| `checks/layout.mjs` gate 14 | 换回上游 parseCss 版：`transition:` 简写也认、`(?<!border-)` 守卫、accordion 的 height 豁免、`@keyframes` 逐帧 | 旧版只认 `transition-property:`，最常见的 `transition: width .3s` 全漏 |
+| `checks/cheat.mjs` CS-2 | 换回上游「仅 `role="button"`」版 | 粗版把 `<div onclick>` 也收进来，与 DR-A4 同一行双报 |
+| `checks/layout.mjs` | **删除重复的 EM-2/3/5 段**（动效 gate 统一由 `motion.mjs` 承担） | 同一违规报两次（实测 longhand `transition-timing-function: ease-in` 出 2 条 EM-3） |
+| `index.test.mjs` | 补回三组被一起丢掉的回归测试（DR-A 家族 / CS-2-与-DR-A4 分工 / gate 14 简写），EM 测试改为 motion.mjs 的方向感知形式 | 没有测试锁住，下次合并还会再丢 |
+
+### 改动 3：对账脚本适配上游新布局
+
+`scripts/check-checks-sync.mjs`：上游实现已移到 `tools/lib/*.mjs`（`extensions/design-router/checks/` 只剩测试与 fixtures），脚本改为「优先读 `<pi>/tools/lib`，否则退回 checks 旧布局」，按**集合**比覆盖，并新增 ① 已登记差异表 `KNOWN_GAPS`（两侧一致后会报"登记过期"要求删除，防登记腐烂）② 上游有 / DSH 无的**整模块清单**。
+
+### 为什么（判据）
+
+按 §2：这轮服务 ① 交付物可执行性与 ② 判断真实性——机器闸门是"判断为真"的最低成本手段，恢复丢失的检查器是①的直接回归修复。③（显式结构 > DRY）体现在：宁可让 DSH 与上游各留一份相近实现，也不为此做跨仓重构；④（整洁）不参与本轮取舍。
+
+### 怎么验证
+
+- 插件测试 **32/32**（29 → 32：新增 5 闸门相关的 4 组 + 3 组恢复）。
+- 行为抽查（真文件）：minified 单行 DR-A4 命中 / Vue `@click` 命中 / `data-onclick` 不报；CS-2 与 DR-A4 不重叠；`transition: width` 命中 gate 14 而 `border-width`、accordion height 不报；文案 em dash 命中而 CSS 注释不报；`.skeleton` 的无限循环被 EM-18 豁免。
+- 对账脚本：覆盖差异全部落登记表（DSH 先行 5 条：25 / 55 / DR-T1 / EM-18 / KS-15；上游先行 7 条：TOK-1~5、TOK-7）；整模块缺口 6 个（design-tokens / study / tokens / trigger / value-check / value-domain）。
+
+### pi 版同步（本节即交给 pi 的升级履历）
+
+1. **移植本轮 5 条闸门**到上游 `tools/lib/`（逻辑与 DSH 同，DSH 实现可直接照抄）：`layout.mjs` 加 gate 25 / 55、`typography.mjs` 加 DR-T1 + gate 37 remedy、`motion.mjs` 加 EM-18、`kill-slop.mjs` 加 KS-15 + KS-14 三个新词。
+2. **共享件待补（只有上游能改）**：`references/workflow.md` 环节 4 的视觉自查清单只列了 15 条 hallmark gate，而机器集 20 条 + 视觉 15 条之外仍有 20 余条**无人认领**（3 三张等宽卡片 / 4 卡片套卡片 / 5 彩色侧条 / 42 nav 指纹 / 43 footer 指纹 / 48 token 越权 / 49 两行可点 / 22 零色度 / 23 强调面积 / 11–18 微交互 / 20–21 宏结构、stamp / 25 已机器化（2026-12-03）/ 38 outlier 次数 / 55 已机器化）——请补齐清单，并补三条**决策规则**：首屏格式适配表（内容型 / 工作台型：新闻、博客、文档、**仪表盘**、工具、简历 → 不开 100vh 营销 hero，直接进内容；hero-led 页面支撑文案 ≤25 词、一个主 CTA、底部禁 3–4 列 KPI 条）、"下折不许掉进通用三列卡片"（野心要带到页脚）、文案直给四条（标题说收益不说参数 / 不堆形容词 / 不要第四面墙——别在页面里谈论自己怎么设计 / 删 elevate·reimagine 类词）。
+3. **已知冲突裁定（我方结论，供参照）**：字体族保留 **2+1**（不降到 ≤2）；动效时长保留 **300ms 上限**（240–300 可不报）；装饰性 badge/chip **不做机器闸门**（`kill-slop.mjs` 头注释已裁"badge 轰炸高误报不值机器化"，进视觉自查清单）。
+4. **重装平台副本**：仓库的 `SKILL.md` / `references/workflow.md` 比 4 处平台副本（workbuddy / codex / claude / trae-work）新，且 `~/.pi/agent/skills` 与 `~/.agents/skills` 两处副本已不存在——需要跑一次 `--all-platforms` 重装。
+5. **DSH 仍落后上游的整模块**（本轮未做，建议下一轮）：`design-tokens` / `study` / `tokens` / `trigger` / `value-check` / `value-domain`（含 TOK-1~7 检查族）。
+
+---
+
 ## 2026-11-09 · 依赖分层：判断内化、能力可换名
 
 **背景**：真机验证暴露出设计 Agent 的 persona 点名了 10 个技能，其中 3 个（`mermaid-visualizer` / `excalidraw-diagram` / `json-canvas`）本机根本没装、3 个（`huashu-design` / `baoyu-design` / `kami`）链路里没有调用点。判断：**依赖外部技能 = 把演化权交给上游**，技能停更/改名/下架时能力被静默降级。改为「判断归我、手段借人、形态换名」。
