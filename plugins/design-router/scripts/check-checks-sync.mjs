@@ -15,9 +15,12 @@
  * 只剩测试与 fixtures），所以本脚本优先读 `<pi>/tools/lib`，退回旧布局（实现就在 checks/，`.ts`）。
  * 只比"覆盖了哪些 gate / 规则族"，不比阈值行为（行为一致性只能靠两侧各自测试锁住）。
  *
- * 同时做**技能树指纹对账**：`skills/design-references/` 的内容指纹在三处（DSH 仓库 / pi 仓库 /
- * 已安装 ~/.agents/skills）必须相同——这是"资源目录必须一致"的机械保证（manifest.designReferencesHash
- * 就是同一个值）。路由短名单（ROUTES）有意分叉，不参与该项比对。
+ * 同时做两件技能侧的核对：
+ *   ① **技能树指纹对账**：`skills/design-references/` 的内容指纹在各副本（DSH 仓库 / 平台副本）必须相同
+ *      ——"资源目录必须一致"的机械保证（manifest.designReferencesHash 就是同一个值）；路由短名单有意分叉，不参与。
+ *   ② **技能根绑定**（2026-12-03 M4）：设计 Agent 从 DSH 默认用户根 `~/.dsh/skills/` 解析
+ *      `design-references` 与 `hallmark`（该目录下指向本仓的软链）。此前用预设 `customSkillDirs` 写死绝对路径，
+ *      换机/移仓库会**静默**失效——所以把绑定放进这里核对：断了就报红，不等你发现。
  *
  * 用法：
  *   node plugins/design-router/scripts/check-checks-sync.mjs
@@ -25,7 +28,7 @@
  *
  * 退出码：0 = 全部一致；1 = 存在差异（CI 可挂）
  */
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -186,6 +189,37 @@ if (hashes.length === 0) {
   const byHash = {};
   for (const [label, h] of hashes) (byHash[h] ||= []).push(label);
   for (const [h, labels] of Object.entries(byHash)) console.log(`   ${h}: ${labels.join(", ")}`);
+}
+
+// ---------- 技能根绑定（DSH 默认用户根；M4）----------
+console.log("\n技能根绑定（设计 Agent 从 ~/.dsh/skills/ 解析技能）：");
+const REPO_SKILLS = join(HERE, "../../../skills");
+const BOUND = ["design-references", "hallmark"];
+const bindProblems = [];
+for (const name of BOUND) {
+  const link = join(homedir(), ".dsh", "skills", name);
+  const repoDir = join(REPO_SKILLS, name);
+  if (!existsSync(link)) {
+    bindProblems.push(`${name}: ~/.dsh/skills/${name} 不存在（安装步骤未做：ln -sfn <本仓>/skills/${name} ~/.dsh/skills/${name}）`);
+    continue;
+  }
+  let real = "";
+  try { real = realpathSync(link); } catch { real = ""; }
+  if (!existsSync(join(real, "SKILL.md"))) {
+    bindProblems.push(`${name}: 软链目标是 ${real || "(解析失败)"}，但里面没有 SKILL.md（仓库挪了？）`);
+    continue;
+  }
+  const sameTree = real === repoDir || skillTreeHash(real) === skillTreeHash(repoDir);
+  if (!sameTree) {
+    bindProblems.push(`${name}: 指向 ${real}，与本仓 ${repoDir} 内容不同（副本漂移，需重新同步）`);
+    continue;
+  }
+  console.log(`  ✅ ${name.padEnd(18)} → ${real === repoDir ? "本仓（软链）" : real}`);
+}
+if (bindProblems.length) {
+  fail += bindProblems.length;
+  console.log(`  ❌ 技能根绑定有问题 ${bindProblems.length} 项——症状与 M0 修复前相同（技能静默加载不到）：`);
+  for (const p of bindProblems) console.log(`     · ${p}`);
 }
 
 console.log("");

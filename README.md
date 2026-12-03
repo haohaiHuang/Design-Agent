@@ -183,8 +183,11 @@ plugins/design-router/
 ### Maintenance
 
 - `registry.md` is the **source of truth** (this repo's `skills/design-references/references/registry.md`); after editing it, run `node plugins/design-router/scripts/build-registry.mjs` to regenerate `data/registry.json` (+ `data/manifest.json` version metadata). **Never hand-edit registry.json.**
-- **Skill source of truth = this repo's `skills/design-references/`** (independent since the 2026-12-03 split from pi; the preset binds it via `customSkillDirs`). After editing it, copy it to every platform copy:
+- **Skill source of truth = this repo's `skills/design-references/`** (independent since the 2026-12-03 split from pi). The design Agent resolves it from DSH's **default user root** `~/.dsh/skills/`, where symlinks point at this repo — **no absolute path in the preset** (a hardcoded path rots silently when the repo moves):
+  `mkdir -p ~/.dsh/skills && for s in design-references hallmark; do ln -sfn "$PWD/skills/$s" ~/.dsh/skills/$s; done`
+- After editing the skill, copy it to every platform copy:
   `for d in ~/.workbuddy ~/.codex ~/.claude ~/.trae; do rsync -a --delete skills/design-references/ "$d/skills/design-references/"; done`
+- Both are machine-checked: the skill-root binding section of `node plugins/design-router/scripts/check-checks-sync.mjs <pi>/extensions/design-router/checks` verifies the symlinks exist, point at this repo, and have not drifted (❌ exit 1 otherwise).
 - Checkers have forked from pi (pi's live tree is `~/.pi/agent/tools/lib`); this repo no longer chases upstream gates.
   `node plugins/design-router/scripts/check-checks-sync.mjs <pi>/extensions/design-router/checks` is a **fork-baseline dashboard**: acknowledged differences live in `KNOWN_DIVERGENCE` (⚠️); only **unregistered** differences fail with ❌ exit 1.
 

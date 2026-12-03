@@ -6,6 +6,49 @@
 
 ---
 
+## 2026-12-03 · M4：技能根去掉绝对路径（来源：pi 侧风险）＋ 绑定进校验面
+
+**背景**：pi 指出 M0 的 `customSkillDirs: /Users/huanghaohai/…/skills` 是硬编码绝对路径——换机 / 移仓库会**静默失效**，症状与 M0 修复前一样（技能不在目录里，没人报错）；并类比 `cca8abf`（`{{cwd}}` 在 0.2.1 未注册）。它还指出：`check-checks-sync.mjs` 本来就会扫"副本在哪"，但 `customSkillDirs` 不在扫描里。
+
+**我的评估**：风险真实，但严重度要修正两点——① 这台机器的安装本来就被绝对路径钉死（profile `package.json` 全是 `link:/…`），仓库一挪插件先挂且**是响的**；② 真正的漏洞在**测量面**：没人核对这个绑定，所以"静默"不是路径造成的，是没人查造成的。
+
+### 改动 1：技能根改走 DSH 默认用户根（预设里不再有绝对路径）
+
+- 机器侧：`~/.dsh/skills/design-references` → 本仓 `skills/design-references`；`hallmark` 同理（软链，单源不漂移）。
+  `~/.dsh/skills` 是 `skill-filesystem` 的 `user-dsh` 默认根，任何预设都能用到；**预设内不写 `customSkillDirs`**。
+- 预设：删掉 `config.customSkillDirs`，留一段注释说明"为什么刻意不写"与断链的症状。
+- 为什么不用 DSH 自带的 `!!js createRequire(baseUrl).resolve(...)` 自解析：`baseUrl` 在预设 bundle 的 patch 里指向什么**没有文档化**（`composition-reference.md` 只说 evaluated against the Loader context），猜错的后果是预设**挂载失败**——比现在的静默失效更糟，且本地无法证伪（要重启 + 开新会话）。默认根方案不依赖任何解析语义。
+
+### 改动 2：把绑定放进校验面（`scripts/check-checks-sync.mjs`）
+
+新增「技能根绑定」段：逐个验 `~/.dsh/skills/<name>` 是否存在、`realpath` 后是否含 `SKILL.md`、是否指向本仓（软链）或与本仓树指纹相同（副本）；任何一项不满足 → ❌ + 退出 1，并给出修复命令。这样断链会**在校验时炸**，而不是等你某天发现技能加载不到。
+
+### 改动 3：persona 让"技能加载不到"变响（`presets/design-agent-preset/cordis.patch.yml`）
+
+「依赖分层」的方法层下加一条：`skill("design-references")` / `skill("hallmark")` **加载失败必须立刻停下并明说「技能未加载」**，不得凭记忆继续、不得假装已按技能流程执行。理由：静默失败最坏的结果不是少一个文件，是 agent **照着记忆**跑完整个流程还声称合规。
+
+### 改动 4：README 双语（维护段 + 安装命令）
+
+技真源改为默认根软链；给出 `ln -sfn` 安装命令与 4 处平台副本的 rsync 命令；注明两项都有机器核对。
+
+### 为什么（判据）
+
+§2-② 判断真实性：绑定错了而没人报，等于整条"判断为真"链断裂；§3-③ 显式结构 > DRY：不为此引入跨仓抽象，直接用"默认根 + 软链 + 校验段"三件事闭环。
+
+### 怎么验证
+
+- `node plugins/design-router/scripts/check-checks-sync.mjs <pi>/extensions/design-router/checks` → **退出码 0**，技能根段两行 ✅（design-references / hallmark → 本仓（软链））。
+- 软链生效的即时证据：建立软链后，本会话注入的技能目录**立即出现 `design-references`**（此前目录里没有它）。
+- 插件测试 **35/35**；预设 `cordis.patch.yml` YAML 解析合法。
+
+### 遗留 / 边界
+
+- `~/.dsh/skills` 的软链属**机器侧安装状态**，不入仓库（与 4 处平台副本同性质）；换机后按 README 维护段两行命令重建。
+- 未选 `!!js` 自解析（理由见改动 1）；若将来 `baseUrl` 语义被文档化，可再评估。
+- **pi 指出的叙述引用保留**：14 处 `my-pi-skills` 出现在头注释 / `index.mjs:12` 的"移植自" / `registry.json` 的 source 字段 / `docs/cross-repo/` / 本文件——那是出处记录，改掉等于伪造出处。与 `14fba46` 的「历史不改写」一致。
+
+---
+
 ## 2026-12-03 · 与 pi 分家（M0–M3）
 
 **背景**：用户宣布「Design agent 和 pi 要分家了」。pi 侧给出 M1/M2/M3（findAssetsDir 收敛、对账脚本改语义、平台副本收敛）与 N1/N2（历史不改写、互不追债）。我核对了它的事实（全部属实），另发现一条它没看到的、**当时就是坏的**：**技能根本加载不到**——`~/.agents/skills/` 里只剩 pi 改名后的 `design-mode`，`~/.dsh/skills/` 里也没有，而 persona 第一条硬要求是"第一动作必须加载 `design-references`"。加上 `hallmark` 当时也是从 pi 的活树读的，所以补了 M0 并排在第一位。执行顺序 **M0 → M1 → M3 → M2**。

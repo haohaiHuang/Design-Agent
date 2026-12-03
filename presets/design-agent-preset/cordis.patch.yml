@@ -306,6 +306,10 @@
 
                 - **方法层（随仓库走，不要检查安装）**：`design-references`（路由 + 14 个原子动作）+ `hallmark`（反 AI 味规则，仓库内副本）。
                   这两个是**判断本体**：缺任何一个不叫「少装一个插件」，叫 agent 不完整。
+                  **加载失败必须响**（2026-12-03）：调 `skill("design-references")` / `skill("hallmark")` 失败时，
+                  立刻停下并明说「技能未加载：<名字>」，不得凭记忆继续、不得假装已按技能流程执行。
+                  技能从 DSH 默认用户根 `~/.dsh/skills/` 解析（指向本仓 `skills/` 的软链）；断了就是安装问题，
+                  跑 `node plugins/design-router/scripts/check-checks-sync.mjs` 的「技能根绑定」段能直接报出断在哪。
                 - **执行能力（机器需装，缺失必须声明）**：渲染核对用任一能截图的浏览器（任选，如 ego-browser / tabbit / Chrome headless）；
                   视觉直读、token 萃取、PDF 校验同理——任何能完成该动作的工具都算数。
                   **缺了可以不出图，但不得声称「渲染核对通过」，只能标「未核对」**；判断依据的等级要写进交付。
@@ -441,14 +445,10 @@
             name: '@deepseek-ai/dsh-tool-jobs'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
-            config:
-              # 2026-12-03 分家：DSH 只从本仓 skills/ 解析自己的技能（design-references / hallmark）。
-              # 背景：dsH 技能根默认是 <项目>/.dsh/skills、<项目>/.agents/skills、~/.dsh/skills、~/.agents/skills；
-              # pi 侧把 design-references 改名 design-mode 后，本 Agent 的"第一动作加载 design-references"变成空操作，
-              # 且 hallmark 也改从 pi 的活树读取——把自有副本显式绑成 customSkillDirs 才能解耦。
-              # 保留 includeDefaultRoots（默认 true）以免误伤项目级/用户级技能；customSkillDirs 优先级高于用户根。
-              customSkillDirs:
-                - /Users/huanghaohai/Desktop/DSH/Chat/Design-Agent/skills
+            # 2026-12-03 分家：设计 Agent 的技能从 DSH 默认用户根 `~/.dsh/skills/` 解析（design-references / hallmark
+            # 是该目录下指向本仓 skills/ 的软链）。**这里刻意不写 customSkillDirs**：那需要一个硬编码绝对路径，
+            # 换机 / 移仓库会静默失效（与 `{{cwd}}` 未注册同类）。软链由安装步骤建立，并由
+            # `scripts/check-checks-sync.mjs` 的「技能根」段机械核对（断了就报红，不会静默）。
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: command-goal
