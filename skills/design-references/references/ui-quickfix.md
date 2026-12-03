@@ -56,7 +56,7 @@
 - 动效改善层级/氛围，还是纯装饰？
 - 去掉所有装饰阴影还高级吗？
 - AI Slop Test：陌生人瞥一眼首屏会否觉得"AI 做的"？扫：reflex 字体 / 默认渐变 / 居中 hero + 双侧 CTA / 三张相同卡片 / 通用顶栏——不是方向明确要求的都修掉
-- **渲染核对（截图看着正常 ≠ 渲染是对的，必做）**：`node ~/my-pi-skills/extensions/design-router/scripts/design-render.mjs <产物> --size desktop,mobile --json`
+- **渲染核对（截图看着正常 ≠ 渲染是对的，必做）**：用任一能截图的浏览器（Chrome headless / chrome-headless-shell / ego-browser / tabbit）按 375 与 1280 两档取图，并**读计算样式**逐元素判溢出（不要用 `scrollWidth === clientWidth`）；本仓无 `design-render.mjs`，别照抄外部命令
   规则集 RND-1..8、退出码 0/1/2 与证据目录只认 `docs/design-assets/SPEC.md` §6.3。工具判机器可判项（溢出 / 注释自毁 / 令牌断链 / CJK 回退 / 截图非空 / 视口伪影 / 首屏透明态 / 计算样式），人只看气质。
 - **图表读数逐项对齐**（工具不做）：弧长/扇区/柱高/点位 vs 标签数字；半环按「百分比 × 360°」取端点会得到约 2 倍读数。几何与数值编码不在机器闸门检查面内，闸门全绿不等于图对
 - **刻意保留的对照片段**（"改前 / 引用证据 / 正误对照"）用 `slop-ignore: <理由>` 行内标记豁免，别让审计把对照物当成真缺陷；理由必须非空

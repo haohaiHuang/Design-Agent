@@ -61,7 +61,7 @@
 
 > **路由短名单是各仓库自有策划**：本仓库 `ROUTES`（`scripts/build-registry.mjs`）只收「`主` 层级 + 需求特征命中项」，是策划结果而非全量索引（全量目录是本文件）。**不追求与 DSH 侧一致**；跨仓回流只回流**资源行与通用规则**，路由各自主张。
 
-改**技能树任一文件**（`registry.md` / `workflow.md` / `ui-quickfix.md` / `SKILL.md` …——共享件也算）后都要重跑 `node extensions/design-router/scripts/build-registry.mjs`（或 `/design-router reload`）同步 registry.json / manifest.json 指纹；禁止手改这两个生成物。改完还要重装各平台副本：`./install-design-router.sh --all-platforms`（**各平台副本由脚本按自身 TARGETS 分发；共享层 `~/.agents/skills/design-references` 是真身，各 agent 侧可能是软链，数「要更新几处副本」时别重复计**）。
+改**技能树任一文件**（`registry.md` / `workflow.md` / `ui-quickfix.md` / `SKILL.md` …——共享件也算）后都要重跑 `node plugins/design-router/scripts/build-registry.mjs`（本仓路径；pi 侧另有其脚本）同步 registry.json / manifest.json 指纹；禁止手改这两个生成物。改完还要重装各平台副本：`./install-design-router.sh --all-platforms`（**各平台副本由脚本按自身 TARGETS 分发；共享层 `~/.agents/skills/design-references` 是真身，各 agent 侧可能是软链，数「要更新几处副本」时别重复计**）。
 
 ---
 

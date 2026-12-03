@@ -50,10 +50,10 @@ node plugins/design-router/scripts/check-checks-sync.mjs <上游>/extensions/des
 
 | 量 | 值 |
 | --- | --- |
-| 技能树指纹 | `sha256:a6d8e74072a426b1`（**5 处**一致：本仓 + workbuddy/codex/claude/trae-work，2026-12-03 分家后复核） |
-| `registry.md` 文件指纹 | `sha256:d64e767b4f316ea4d0cde9791b64dc82f6a78835196bf4cce239e804c7cb615b` |
-| `workflow.md` 文件指纹 | `sha256:80b7b4f5ef74953e91dfcabbe9052c819b31b315051a1e696f365baa2e071404` |
-| `ui-quickfix.md` 文件指纹 | `sha256:f943aa6a8a1370a2a8246924b8bc6c9bcf84af191fcbab4b0bb292b891784d54` |
+| 技能树指纹 | `sha256:49f82f17e591cc8a`（**5 处**一致：本仓 + workbuddy/codex/claude/trae-work，2026-12-03 分家后复核） |
+| `registry.md` 文件指纹 | `sha256:9fcbb6271f6498771383218e750328dbd7d18958accba37948a70a6d9f9a07d7` |
+| `workflow.md` 文件指纹 | `sha256:b1fb9c02283456af85b58d4cc4a69e9b05eb80786fc6dd981692e6ab0c856e12` |
+| `ui-quickfix.md` 文件指纹 | `sha256:76e1a23af39b121671f49a00e383eb2f0feff9b6b39659354acedc720001a7fa` |
 | `SKILL.md` 文件指纹 | `sha256:0a0140af92352302b1b8b6a9a73b12ac58a0c81a8200767e7cc09bded5d90cbf` |
 | `registryGenerated` | 上游 `ce807f1e0987` / DSH `54f523823a76`（不同属预期） |
 | 资源条目 | 两侧均 **110**（2026-11-05 资产化收口：8 桶契约 + 11 条快照 + 5 个新来源） |
