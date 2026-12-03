@@ -14,7 +14,7 @@ A fully reproducible package for a **design agent on [DeepSeek Harness (DSH)](ht
 
 | Component | Role |
 | --- | --- |
-| [`plugins/design-router/`](plugins/design-router/) | Deterministic-tool Cordis plugin (6 read-only tools + 1 local-log writer, zero external runtime deps) |
+| [`plugins/design-router/`](plugins/design-router/) | Deterministic-tool Cordis plugin (10 tools: 8 read-only + 2 local-log writers, zero external runtime deps) |
 | [`presets/my-agent/`](presets/my-agent/) | DSH agent preset (`agent.cordis.yml` + `preset.yml`): three-layer routing persona (stage → branch → phase) with per-phase confirmation gates |
 | [`skills/design-references/`](skills/design-references/) | Stage/branch routing skill (stage triage → A product / B content / C general → five phases), DSH-adapted |
 | [`skills/hallmark/`](skills/hallmark/) | Anti-AI-slop execution skill (MIT upstream copy from [nutlope/hallmark](https://github.com/nutlope/hallmark); `site/` theme tokens & examples bundled in-skill, self-contained) |
@@ -139,8 +139,15 @@ Ported from [my-pi-skills](https://github.com/haohaiHuang/my-pi-skills) `extensi
 | `design_quality <report\|query>` | Record/query source-quality signals (extraction success / rework rate / reachability — objective, not taste-based); local log, not in git | Record after Phase 4 / consume for downranking in Phase 1 |
 | `design_audit <target>` | Machine slop gates (hallmark machine subset) + interfaces CS-* 8 rules + phase-4 scans (incl. `DR-4` weight/radius, `DR-5` comment self-destruct & undefined vars, `DR-6` non-text contrast per WCAG 1.4.11) + inherited-contrast. Strips comments before scanning, resolves one level of `var()`, reads same-dir linked stylesheets, honours inline `slop-ignore: <reason>` waivers | Phase 4 verification |
 | `design_contrast <target>` | WCAG 2.1 + APCA-approx contrast | Phase 4 verification |
-| `design_handoff_check <designs dir>` | Handoff consistency gates HC-1~HC-9: reachable refs / cross-file numbers / recomputable contrast / tool attribution / evidence freshness / undefined tokens / acceptance self-consistency / blind assertions / **implementation mapping table** (§5's element → implementation table must be checkable, evidence as `file:line`) | Before `present` |
+| `design_handoff_check <designs dir>` | Handoff consistency gates HC-1~HC-10: reachable refs / cross-file numbers / recomputable contrast / tool attribution / evidence freshness / undefined tokens / acceptance self-consistency / blind assertions / **implementation mapping table** (§5's element → implementation table must be checkable, evidence as `file:line`) / **machine-layer consistency** (a dev-bound handoff must ship `designs/tokens.css`; prose `--x: value` must match it, and every token the prototype uses must be in it) | Before `present` |
 | `design_gap <report\|list>` | Structured record of resource gaps: when lookup misses or falls back to web_search, record what was missing, what was used instead, and whether it shipped; `list` aggregates by keyword. **Local log only; never auto-writes the registry** | Phase 1 fallback / wrap-up review |
+
+### Deliverables (`5.handoff`)
+
+- **Prose layer** (for people and devs): `DECISION.md` (§1–4, plus §5 dev handoff spec when handing to development) / `constraints.md` (≤10 sourced rules) / `assets.md` (inherited assets + conflicts).
+- **Machine layer** (since 2026-12-03): a **dev-bound** handoff additionally ships `designs/tokens.css` — `:root` with every token (color / type / size / spacing / radius / shadow / motion duration & easing), named exactly as in `constraints.md`; `DECISION.md` §5 references `var(--x)` and no longer hand-copies numbers. Prose specs are ambiguous; code-shaped tokens are the executable source of truth.
+- **Before delivery** run `design_handoff_check`: HC-10 verifies prose and machine layer agree, and that every token the prototype uses is in the layer.
+- **Iterating on an existing project/page**: run the existing-context interception first — URL screenshot / current DOM structure / existing token files; if unavailable, mark the handoff as *not verified against the live site* and downgrade conclusions to generic advice.
 
 ### Intentional differences from the pi version
 
@@ -153,11 +160,11 @@ Ported from [my-pi-skills](https://github.com/haohaiHuang/my-pi-skills) `extensi
 
 ```
 plugins/design-router/
-├── index.mjs          # Plugin entry: registers 7 tools (6 read-only + 1 local-log writer)
-├── checks/            # Ported checkers (TS→JS): typography/layout/a11y/copy/contrast/cheat/kill-slop/assets/types
+├── index.mjs          # Plugin entry: registers 10 tools (8 read-only + 2 local-log writers)
+├── checks/            # Ported checkers (TS→JS): a11y/assets/cheat/contrast/copy/evidence/handoff/kill-slop/layout/motion/typography/types
 │   └── kill-slop.test.mjs  # KS-* regression test (node checks/kill-slop.test.mjs)
 └── data/
-    └── registry.json  # Data form of registry.md (91 resources × 9 branch routes)
+    └── registry.json  # Data form of registry.md (110 resources × 9 branch routes)
 ```
 
 ### Machine-gate coverage
@@ -166,7 +173,7 @@ plugins/design-router/
 
 | Family | Gates | Source |
 | --- | --- | --- |
-| Hallmark slop | 1/2/10/14/19/24/26/27/30/33/34/37/38a/39/40/41/46/47/50/51 | hallmark `slop-test.md` (machine subset) |
+| Hallmark slop | 1/2/10/14/19/24/25/26/27/30/33/34/37/38a/39/40/41/46/47/50/51/55 | hallmark `slop-test.md` (machine subset) |
 | interfaces CS-* | CS-1…CS-8 | interfaces.dev cheat-sheet |
 | Motion EM-* | EM-2/3/5 (EM-1/7/8 map to gates 10/14/27) | emilkowalski/skills |
 | kill-ai-slop KS-* | KS-03/04/05/08/14 | kill-ai-slop transcription |
@@ -272,7 +279,7 @@ cd <my-pi-skills>/extensions/design-router/checks && node run-tests.mjs    # ups
 ### Repository structure
 
 ```
-├── plugins/design-router/     # Deterministic-tool plugin (7 tools, zero runtime deps)
+├── plugins/design-router/     # Deterministic-tool plugin (10 tools, zero runtime deps)
 ├── presets/my-agent/          # DSH preset (agent.cordis.yml + preset.yml)
 ├── skills/
 │   ├── design-references/     # Routing skill (DSH-adapted)

@@ -118,10 +118,17 @@ dsh --profile web --dump-config-schema > /tmp/schema.json         # 再用 jsons
 | `design_route <需求特征>` | 按需求关键词返回推荐风格桶组合（主桶必查 + 次桶按需）+ 各桶代表资源 | 环节 1 调研（反同质化定位） |
 | `design_diversity <c1> <c2> <c3>` | 3 候选差异度机器检查（色相族/字体气质/来源桶），PASS/FAIL | 环节 1 候选展示前（反同质化校验） |
 | `design_quality <report\|query>` | 质量信号记录/查询（提取成功率/回炉率/可达性等客观信号，非审美），本地日志不入 git | 环节 4 后记录 / 环节 1 消费降权 |
-| `design_audit <target>` | 机器化 slop gates（hallmark 机器子集）+ interfaces CS-* 8 条 + 环节 4 扫描（含 `DR-4` 字重/圆角、`DR-5` 注释自毁与未定义变量、`DR-6` 非文本对比度 WCAG 1.4.11）+ 继承链对比度。扫描前剥离注释、解析一层 `var()`、读同目录外链样式表、支持 `slop-ignore: <理由>` 行内豁免 | 环节 4 校验 |
+| `design_audit <target>` | 机器化 slop gates（hallmark 机器子集，含 gate 25 行宽 / 55 全大写紧行高 / `DR-T1` 字号档位 / `EM-18` 无限循环 / `KS-15` em dash）+ interfaces CS-* 8 条 + 环节 4 扫描（含 `DR-4` 字重/圆角、`DR-5` 注释自毁与未定义变量、`DR-6` 非文本对比度 WCAG 1.4.11）+ 继承链对比度。扫描前剥离注释、解析一层 `var()`、读同目录外链样式表、支持 `slop-ignore: <理由>` 行内豁免 | 环节 4 校验 |
 | `design_contrast <target>` | WCAG 2.1 + APCA 近似对比度 | 环节 4 校验 |
-| `design_handoff_check <designs 目录>` | 交付物一致性机械核对 HC-1~HC-9：引用可达 / 跨件数值一致 / 对比度可复算 / 工具归属 / 证据新鲜度 / 未定义令牌 / 验收自洽 / 反向断言 / **实现映射表**（§5 的「元素 → 实现物」表须可核对，证据写成 `文件:行号`） | 收尾 present 前 |
+| `design_handoff_check <designs 目录>` | 交付物一致性机械核对 HC-1~HC-10：引用可达 / 跨件数值一致 / 对比度可复算 / 工具归属 / 证据新鲜度 / 未定义令牌 / 验收自洽 / 反向断言 / **实现映射表**（§5 的「元素 → 实现物」表须可核对，证据写成 `文件:行号`）/ **机器层一致性**（转开发的交付须带 `designs/tokens.css`：叙述层写的 `--x: value` 要与它同值，原型用到的令牌要都进它） | 收尾 present 前 |
 | `design_gap <report\|list>` | 资源缺口结构化记录：lookup 无命中或退化到 web_search 时记下缺什么、用什么替代、最后能否交付；`list` 按关键词聚合。**只写本地日志，不自动写回 registry** | 环节 1 退化时 / 收尾复盘 |
+
+### 交付物（`5.handoff`）
+
+- **叙述层**（三件套，给人与开发读）：`DECISION.md`（§1–4 + 转开发时 §5 开发交接规格）/ `constraints.md`（≤10 条带来源）/ `assets.md`（继承清单 + 冲突项）。
+- **机器层**（给开发直接用，2026-12-03 起）：**要交给开发**的产物额外产 `designs/tokens.css`——`:root` 里写全部 token（色 / 字体 / 字号 / 间距 / 圆角 / 阴影 / 动效时长与缓动），命名与 `constraints.md` 一致；`DECISION.md` §5 只引用 `var(--x)`，不再手抄数值。纯文本规范有二义性，代码形态的 token 才是可执行真源。
+- **交付前**跑 `design_handoff_check`：HC-10 核对叙述层与机器层是否同值、原型用到的令牌是否都进了机器层。
+- **存量迭代**（对象是已有项目 / 已有页面）先做「现网拦截」：取 URL 截图 / 现有 DOM 结构 / 现有 token 文件；拿不到就注明「未核对现网」并把结论降级为通用建议。
 
 ### 与 pi 版的差异（有意裁剪）
 
@@ -136,9 +143,9 @@ dsh --profile web --dump-config-schema > /tmp/schema.json         # 再用 jsons
 ```
 plugins/design-router/
 ├── index.mjs          # 插件入口：注册 10 个工具（8 只读 + 2 本地日志写入，其余不碰文件）
-├── checks/            # 检查器移植（TS→JS）：typography/layout/a11y/copy/contrast/cheat/kill-slop/assets/types
+├── checks/            # 检查器移植（TS→JS）：a11y/assets/cheat/contrast/copy/evidence/handoff/kill-slop/layout/motion/typography/types
 └── data/
-    └── registry.json  # registry.md 的数据化产物（91 资源 × 9 分支路由）
+    └── registry.json  # registry.md 的数据化产物（110 资源 × 9 分支路由）
 ```
 
 ### 维护
